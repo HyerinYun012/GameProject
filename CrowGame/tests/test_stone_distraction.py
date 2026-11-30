@@ -101,6 +101,28 @@ class StoneDistractionTests(unittest.TestCase):
         self.assertIsNone(wolf.distraction_x)
         self.assertIsNone(wolf.distraction_y)
 
+    def test_pack_alert_does_not_immediately_cancel_stone_investigation(self) -> None:
+        wolf = EnemyAI.create("wolf", 100.0, 100.0)
+        wolf.receive_distraction(400.0, 100.0, 4.0)
+
+        wolf.receive_alert(20.0, 20.0)
+
+        self.assertEqual("investigating", wolf.awareness)
+        self.assertEqual((400.0, 100.0), (wolf.distraction_x, wolf.distraction_y))
+        self.assertIsNone(wolf.last_seen_x)
+
+    def test_direct_damage_overrides_a_stone_distraction(self) -> None:
+        wolf = EnemyAI.create("wolf", 100.0, 100.0)
+        wolf.receive_distraction(400.0, 100.0, 4.0)
+
+        wolf.take_damage(5)
+        wolf.receive_alert(20.0, 20.0)
+
+        self.assertEqual("alerted", wolf.awareness)
+        self.assertEqual((20.0, 20.0), (wolf.last_seen_x, wolf.last_seen_y))
+        self.assertEqual(0.0, wolf.distraction_timer)
+        self.assertIsNone(wolf.distraction_x)
+
 
 if __name__ == "__main__":
     unittest.main()

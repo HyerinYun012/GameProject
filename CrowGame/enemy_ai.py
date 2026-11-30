@@ -89,11 +89,19 @@ class EnemyAI:
         self.frame_index = 0
         self.frame_clock = 0.0
 
+    def _clear_distraction(self) -> None:
+        self.distraction_x = None
+        self.distraction_y = None
+        self.distraction_timer = 0.0
+        if self.awareness == "investigating":
+            self.awareness = "unaware"
+
     def take_damage(self, amount: int) -> int:
         if amount <= 0 or not self.alive:
             return 0
         previous = self.hp
         self.hp = max(0, self.hp - amount)
+        self._clear_distraction()
         self.attack_pending = False
         self._set_state("death" if self.hp == 0 else "hurt")
         return previous - self.hp
@@ -138,7 +146,7 @@ class EnemyAI:
         return alignment >= math.cos(half_angle)
 
     def receive_alert(self, x: float, y: float) -> None:
-        if not self.alive:
+        if not self.alive or self.distraction_timer > 0.0:
             return
         self.last_seen_x = x
         self.last_seen_y = y
@@ -234,10 +242,7 @@ class EnemyAI:
         self.alert_refresh = max(0.0, self.alert_refresh - dt)
         self.distraction_timer = max(0.0, self.distraction_timer - dt)
         if self.distraction_timer <= 0.0 and self.distraction_x is not None:
-            self.distraction_x = None
-            self.distraction_y = None
-            if self.awareness == "investigating":
-                self.awareness = "unaware"
+            self._clear_distraction()
         self.just_alerted = False
         if self.animal == "crow" and self.alive:
             self.flight_clock += dt
