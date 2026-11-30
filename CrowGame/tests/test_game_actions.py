@@ -972,6 +972,7 @@ class GameActionTests(unittest.TestCase):
         with (
             patch("CrowGame.game.p2.draw_circle") as draw_circle,
             patch("CrowGame.game.pico_core.SDL_SetRenderDrawBlendMode"),
+            patch("CrowGame.game.pico_core.renderer", object(), create=True),
         ):
             game._draw_distraction_pulse(pulse)
 
