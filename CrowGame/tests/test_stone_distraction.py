@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -65,6 +66,40 @@ class StoneDistractionTests(unittest.TestCase):
 
         self.assertFalse(bear.receive_distraction(200.0, 200.0, 4.0))
         self.assertIsNone(bear.distraction_x)
+
+    def test_distracted_animal_moves_toward_the_stone_instead_of_the_player(self) -> None:
+        open_map = SimpleNamespace(
+            resolve_movement=lambda x, y, dx, dy: (x + dx, y + dy)
+        )
+        player = SimpleNamespace(x=20.0, y=100.0, dead=False)
+        wolf = EnemyAI.create("wolf", 100.0, 100.0)
+        wolf.direction_row = 6
+        wolf.receive_alert(player.x, player.y)
+        wolf.receive_distraction(400.0, 100.0, 4.0)
+
+        wolf.update(0.25, open_map, player, affinity=0)
+
+        self.assertGreater(wolf.x, 100.0)
+        self.assertEqual(100.0, wolf.y)
+        self.assertEqual("investigating", wolf.awareness)
+        self.assertEqual("walk", wolf.state)
+
+    def test_animal_waits_at_the_impact_point_until_investigation_expires(self) -> None:
+        open_map = SimpleNamespace(
+            resolve_movement=lambda x, y, dx, dy: (x + dx, y + dy)
+        )
+        wolf = EnemyAI.create("wolf", 100.0, 100.0)
+        wolf.receive_distraction(110.0, 100.0, 0.5)
+
+        wolf.update(0.1, open_map, affinity=0)
+        self.assertEqual((100.0, 100.0), (wolf.x, wolf.y))
+        self.assertEqual("idle", wolf.state)
+        self.assertEqual("investigating", wolf.awareness)
+
+        wolf.update(0.5, open_map, affinity=0)
+        self.assertEqual("unaware", wolf.awareness)
+        self.assertIsNone(wolf.distraction_x)
+        self.assertIsNone(wolf.distraction_y)
 
 
 if __name__ == "__main__":

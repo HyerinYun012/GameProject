@@ -13,6 +13,7 @@ try:
         AI_SENSES,
         ANIMAL_ANIMATIONS,
         ANIMAL_STATS,
+        STONE_DISTRACTION_ARRIVAL_TILES,
         WORLD_TILE_SIZE,
     )
     from .map_system import MapData
@@ -24,6 +25,7 @@ except ImportError:  # pragma: no cover - direct script execution support.
         AI_SENSES,
         ANIMAL_ANIMATIONS,
         ANIMAL_STATS,
+        STONE_DISTRACTION_ARRIVAL_TILES,
         WORLD_TILE_SIZE,
     )
     from map_system import MapData
@@ -230,13 +232,25 @@ class EnemyAI:
         self.attack_cooldown = max(0.0, self.attack_cooldown - dt)
         self.provoked_timer = max(0.0, self.provoked_timer - dt)
         self.alert_refresh = max(0.0, self.alert_refresh - dt)
+        self.distraction_timer = max(0.0, self.distraction_timer - dt)
+        if self.distraction_timer <= 0.0 and self.distraction_x is not None:
+            self.distraction_x = None
+            self.distraction_y = None
+            if self.awareness == "investigating":
+                self.awareness = "unaware"
         self.just_alerted = False
         if self.animal == "crow" and self.alive:
             self.flight_clock += dt
 
+        investigating = (
+            self.distraction_timer > 0.0
+            and self.distraction_x is not None
+            and self.distraction_y is not None
+        )
         ignores_player = affinity >= AFFINITY_NEAR_FRIENDLY
         if ignores_player:
-            self.awareness = "unaware"
+            if not investigating:
+                self.awareness = "unaware"
             self.suspicion_timer = 0.0
             self.last_seen_x = None
             self.last_seen_y = None
@@ -261,7 +275,10 @@ class EnemyAI:
             return 0.0
 
         sees_player = (
-            not ignores_player and player is not None and self._can_see_player(player)
+            not investigating
+            and not ignores_player
+            and player is not None
+            and self._can_see_player(player)
         )
         senses = AI_SENSES[self.animal]
         if sees_player and player is not None:
@@ -285,7 +302,22 @@ class EnemyAI:
             if self.suspicion_timer <= 0:
                 self.awareness = "unaware"
 
-        if self.awareness == "suspicious" and player is not None:
+        if investigating:
+            assert self.distraction_x is not None
+            assert self.distraction_y is not None
+            target_x, target_y = self._chase_target(
+                self.distraction_x, self.distraction_y
+            )
+            distance_to_target = math.hypot(
+                target_x - self.x, target_y - self.y
+            )
+            arrival_distance = STONE_DISTRACTION_ARRIVAL_TILES * WORLD_TILE_SIZE
+            if distance_to_target > arrival_distance:
+                self._move_toward(target_x, target_y, dt, map_data)
+            else:
+                self._face_vector(target_x - self.x, target_y - self.y)
+                self._set_state("idle")
+        elif self.awareness == "suspicious" and player is not None:
             self._face_vector(player.x - self.x, player.y - self.y)
             self._set_state("idle")
         elif self.awareness == "alerted" and self.last_seen_x is not None and self.last_seen_y is not None:
