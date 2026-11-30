@@ -15,6 +15,7 @@ from CrowGame.game_config import (  # noqa: E402
     STONE_DISTRACTION_PULSE_SECONDS,
     STONE_DISTRACTION_SECONDS,
 )
+from CrowGame.world_objects import DistractionPulse  # noqa: E402
 
 
 class StoneDistractionTests(unittest.TestCase):
@@ -29,6 +30,17 @@ class StoneDistractionTests(unittest.TestCase):
             STONE_DISTRACTION_HEARING_TILES["wolf"],
             STONE_DISTRACTION_HEARING_TILES["bear"],
         )
+
+    def test_distraction_pulse_tracks_visual_lifetime(self) -> None:
+        pulse = DistractionPulse(100.0, 200.0, 300.0, 0.5)
+
+        self.assertTrue(pulse.alive)
+        self.assertEqual(0.0, pulse.progress)
+        pulse.advance(0.2)
+        self.assertAlmostEqual(0.4, pulse.progress)
+        pulse.advance(0.3)
+        self.assertFalse(pulse.alive)
+        self.assertEqual(1.0, pulse.progress)
 
 
 if __name__ == "__main__":

@@ -40,6 +40,28 @@ class PlacedUtility:
 
 
 @dataclass(slots=True)
+class DistractionPulse:
+    x: float
+    y: float
+    radius: float
+    duration: float
+    elapsed: float = 0.0
+
+    @property
+    def progress(self) -> float:
+        if self.duration <= 0.0:
+            return 1.0
+        return min(max(self.elapsed / self.duration, 0.0), 1.0)
+
+    @property
+    def alive(self) -> bool:
+        return self.elapsed < self.duration
+
+    def advance(self, dt: float) -> None:
+        self.elapsed += max(0.0, dt)
+
+
+@dataclass(slots=True)
 class ThrownProjectile:
     item_id: str
     start_x: float
