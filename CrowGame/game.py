@@ -1393,21 +1393,24 @@ class Game:
             if projectile.elapsed < 0:
                 continue
             hit_enemy: EnemyAI | None = None
-            for enemy in self._current_enemies():
-                if not enemy.alive:
-                    continue
-                center_x, center_y = enemy.hit_center
-                if self._distance_to_segment(
-                    center_x,
-                    center_y,
-                    previous[0],
-                    previous[1],
-                    current[0],
-                    current[1],
-                ) <= enemy.hit_radius:
-                    hit_enemy = enemy
-                    break
+            if projectile.item_id in PROJECTILE_DAMAGE:
+                for enemy in self._current_enemies():
+                    if not enemy.alive:
+                        continue
+                    center_x, center_y = enemy.hit_center
+                    if self._distance_to_segment(
+                        center_x,
+                        center_y,
+                        previous[0],
+                        previous[1],
+                        current[0],
+                        current[1],
+                    ) <= enemy.hit_radius:
+                        hit_enemy = enemy
+                        break
             if hit_enemy is not None:
+                if projectile.item_id == "stone":
+                    self._emit_stone_distraction(hit_enemy.x, hit_enemy.y)
                 damage, affinity = self._hit_enemy(
                     hit_enemy, PROJECTILE_DAMAGE[projectile.item_id]
                 )
@@ -1445,6 +1448,10 @@ class Game:
                 spear_broke = self._land_projectile(
                     projectile, projectile.target_x, projectile.target_y
                 )
+                if projectile.item_id == "stone":
+                    self._emit_stone_distraction(
+                        projectile.target_x, projectile.target_y
+                    )
                 if spear_broke:
                     self.show_toast("창이 착탄 충격으로 파괴되었습니다", error=True)
 

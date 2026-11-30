@@ -921,6 +921,32 @@ class GameActionTests(unittest.TestCase):
         pulse = game.distraction_pulses[FIRST_MAP][0]
         self.assertEqual((impact_x, impact_y), (pulse.x, pulse.y))
 
+    def test_direct_stone_hit_damages_target_and_distracts_nearby_animals(self) -> None:
+        game = make_game()
+        game.player.x = 300.0
+        game.player.y = 300.0
+        game.camera_x = game.player.x
+        game.camera_y = game.player.y
+        game.species_affinity["wolf"] = 50
+        target_wolf = EnemyAI.create("wolf", 560.0, 300.0)
+        nearby_wolf = EnemyAI.create("wolf", 560.0, 500.0)
+        game.enemies[FIRST_MAP] = [target_wolf, nearby_wolf]
+        game.model.tool_slot = ItemStack("stone")
+        target_screen = game.world_to_screen(*target_wolf.hit_center)
+
+        self.assertTrue(game._throw_equipped_at_screen(*target_screen))
+        for _ in range(20):
+            game._update_projectiles(0.05)
+            if not game.projectiles[FIRST_MAP]:
+                break
+
+        self.assertEqual(target_wolf.max_hp - PROJECTILE_DAMAGE["stone"], target_wolf.hp)
+        self.assertEqual(45, game.species_affinity["wolf"])
+        self.assertEqual("alerted", target_wolf.awareness)
+        self.assertEqual("investigating", nearby_wolf.awareness)
+        self.assertEqual("stone", game.world_drops[FIRST_MAP][0].stack.item_id)
+        self.assertEqual([], game.projectiles[FIRST_MAP])
+
     def test_projectile_that_misses_ai_does_not_deal_damage(self) -> None:
         game = make_game()
         enemy = EnemyAI.create("wolf", 560.0, 600.0)
