@@ -741,6 +741,13 @@ class Game:
                 distracted += 1
         return distracted
 
+    def _update_distraction_pulses(self, dt: float) -> None:
+        pulses = self._current_distraction_pulses()
+        for pulse in tuple(pulses):
+            pulse.advance(dt)
+            if not pulse.alive:
+                pulses.remove(pulse)
+
     def _nearest_melee_enemy(self, range_tiles: float) -> EnemyAI | None:
         facing_x, facing_y = DIRECTION_VECTORS[self.player.direction]
         nearest: EnemyAI | None = None
@@ -1806,6 +1813,7 @@ class Game:
             self._resolve_player_movement,
             stamina_recovery_multiplier(self.game_minutes),
         )
+        self._update_distraction_pulses(dt)
         self._update_enemies(dt)
         if not self.game_over:
             self._update_projectiles(dt)

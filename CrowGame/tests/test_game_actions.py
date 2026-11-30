@@ -947,6 +947,18 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual("stone", game.world_drops[FIRST_MAP][0].stack.item_id)
         self.assertEqual([], game.projectiles[FIRST_MAP])
 
+    def test_stone_impact_pulse_expires_after_its_visual_lifetime(self) -> None:
+        game = make_game()
+        game._emit_stone_distraction(500.0, 500.0)
+        pulse = game.distraction_pulses[FIRST_MAP][0]
+
+        game._update_distraction_pulses(pulse.duration * 0.5)
+        self.assertEqual([pulse], game.distraction_pulses[FIRST_MAP])
+        self.assertAlmostEqual(0.5, pulse.progress)
+
+        game._update_distraction_pulses(pulse.duration * 0.5)
+        self.assertEqual([], game.distraction_pulses[FIRST_MAP])
+
     def test_projectile_that_misses_ai_does_not_deal_damage(self) -> None:
         game = make_game()
         enemy = EnemyAI.create("wolf", 560.0, 600.0)
