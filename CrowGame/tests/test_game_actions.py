@@ -26,6 +26,7 @@ from CrowGame.main import (  # noqa: E402
     ANIMAL_CORPSE_HOLD_SECONDS,
     ANIMAL_STATS,
     CONFLICT_ENDING_CUTSCENE_PATHS,
+    CROW_DEATH_IMPACT_FRAME,
     CUTSCENE_FADE_SECONDS,
     CUTSCENE_HOLD_SECONDS,
     FISHING_CAPTURE_LOSS_PER_SECOND,
@@ -559,6 +560,28 @@ class GameActionTests(unittest.TestCase):
 
         self.assertIs(wolf, game.enemies[wolf_map.name][0])
         self.assertTrue(wolf.corpse_expired)
+
+    def test_crow_dying_mid_dive_starts_lower_and_lands_at_the_same_height(self) -> None:
+        game = make_game()
+        airborne = EnemyAI.create("crow", game.player.x, game.player.y)
+        diving = EnemyAI.create("crow", game.player.x, game.player.y)
+        diving._set_state("attack")
+        diving.frame_index = 2
+        for crow in (airborne, diving):
+            crow.take_damage(crow.max_hp)
+
+        with patch.object(Game, "_animal_image") as image:
+            draw = image.return_value.clip_draw
+            game._draw_enemy(airborne)
+            game._draw_enemy(diving)
+            self.assertLess(draw.call_args_list[1].args[5], draw.call_args_list[0].args[5])
+            draw.reset_mock()
+
+            time_to_impact = CROW_DEATH_IMPACT_FRAME / ANIMAL_ANIMATIONS["crow"]["death"][1]
+            for crow in (airborne, diving):
+                crow.advance_death(time_to_impact)
+                game._draw_enemy(crow)
+            self.assertEqual(draw.call_args_list[0], draw.call_args_list[1])
 
     def test_awareness_states_use_large_dedicated_icon_assets(self) -> None:
         self.assertEqual(

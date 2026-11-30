@@ -63,6 +63,7 @@ class EnemyAI:
     distraction_y: float | None = None
     distraction_timer: float = 0.0
     death_elapsed: float = 0.0
+    crow_death_dive: float = 0.0
 
     @classmethod
     def create(cls, animal: str, x: float, y: float) -> "EnemyAI":
@@ -90,7 +91,16 @@ class EnemyAI:
         if self.alive or self.corpse_expired:
             return
         self.death_elapsed += dt
-        self._advance_animation(dt)
+        frame_count, fps, _loops = ANIMAL_ANIMATIONS[self.animal]["death"]
+        self.frame_index = min(int(self.death_elapsed * fps), frame_count - 1)
+
+    @property
+    def crow_dive_fraction(self) -> float:
+        if self.animal != "crow" or self.state != "attack":
+            return 0.0
+        frame_count, fps, _loops = ANIMAL_ANIMATIONS["crow"]["attack"]
+        progress = min(self.frame_index + self.frame_clock * fps, frame_count - 1)
+        return math.sin(math.pi * progress / (frame_count - 1))
 
     @property
     def display_size(self) -> float:
@@ -123,6 +133,8 @@ class EnemyAI:
             return 0
         previous = self.hp
         self.hp = max(0, self.hp - amount)
+        if not self.alive:
+            self.crow_death_dive = self.crow_dive_fraction
         self._clear_distraction()
         self.attack_pending = False
         self.just_alerted = False

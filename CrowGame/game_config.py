@@ -223,6 +223,7 @@ ANIMAL_ANIMATIONS: dict[str, dict[str, tuple[int, float, bool]]] = {
     },
 }
 ANIMAL_CORPSE_HOLD_SECONDS = 5.0
+CROW_DEATH_IMPACT_FRAME = 4
 ANIMAL_STATS = {
     "crow": {
         "hp": 35,

@@ -1863,18 +1863,21 @@ class Game:
         size = enemy.display_size * self.camera_zoom
         flight_bob = 0.0
         dive_offset = 0.0
-        if enemy.animal == "crow" and enemy.alive:
-            frame_count, fps, _loops = ANIMAL_ANIMATIONS["crow"][enemy.state]
+        if enemy.animal == "crow":
             flight_bob = math.sin(enemy.flight_clock * math.tau * 1.15) * 5.0
-            if enemy.state == "attack":
-                visual_frame = min(
-                    enemy.frame_index + enemy.frame_clock * fps,
-                    frame_count - 1,
-                )
-                attack_progress = visual_frame / max(1, frame_count - 1)
-                dive = math.sin(math.pi * attack_progress)
+            if enemy.alive:
+                dive = enemy.crow_dive_fraction
                 dive_offset = -enemy.display_size * 0.42 * dive
-                size *= 1.0 - 0.28 * dive
+            else:
+                _, fps, _ = ANIMAL_ANIMATIONS["crow"]["death"]
+                time_to_impact = CROW_DEATH_IMPACT_FRAME / fps
+                airborne = max(0.0, 1.0 - enemy.death_elapsed / time_to_impact)
+                flight_bob *= airborne
+                dive = enemy.crow_death_dive * airborne
+                # The atlas already depicts the drop, leaving less room for
+                # the initial dive offset before the sprite would cross ground.
+                dive_offset = -enemy.display_size * 0.18 * dive
+            size *= 1.0 - 0.28 * dive
         screen_x, screen_y = self.world_to_screen(
             enemy.x,
             enemy.y + enemy.display_size * 0.42 + flight_bob + dive_offset,
