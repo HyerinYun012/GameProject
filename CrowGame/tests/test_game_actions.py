@@ -533,6 +533,33 @@ class GameActionTests(unittest.TestCase):
                 enemy.update(0.02, game.map_data)
                 self.assertTrue(enemy.corpse_expired)
 
+    def test_expired_corpses_are_not_drawn_for_any_species(self) -> None:
+        game = make_game()
+        for animal in ("crow", "wolf", "bear"):
+            with self.subTest(animal=animal), patch.object(Game, "_animal_image") as image:
+                enemy = EnemyAI.create(animal, game.player.x, game.player.y)
+                enemy.take_damage(enemy.max_hp)
+                game._draw_enemy(enemy)
+                image.return_value.clip_draw.assert_called_once()
+                image.reset_mock()
+
+                enemy.advance_death(enemy.death_animation_seconds + ANIMAL_CORPSE_HOLD_SECONDS)
+                game._draw_enemy(enemy)
+                image.assert_not_called()
+
+    def test_corpse_expires_in_other_map_and_stays_defeated_on_return(self) -> None:
+        game = make_game()
+        wolf_map = load_map_data("wolf_map.json")
+        wolf = EnemyAI.create("wolf", 500.0, 500.0)
+        wolf.take_damage(wolf.max_hp)
+        game.enemies[wolf_map.name] = [wolf]
+
+        game._update_enemies(wolf.death_animation_seconds + ANIMAL_CORPSE_HOLD_SECONDS)
+        game._sync_map_enemies(wolf_map, ("wolf",))
+
+        self.assertIs(wolf, game.enemies[wolf_map.name][0])
+        self.assertTrue(wolf.corpse_expired)
+
     def test_awareness_states_use_large_dedicated_icon_assets(self) -> None:
         self.assertEqual(
             AWARENESS_ICON_PATHS["suspicious"],

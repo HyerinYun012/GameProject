@@ -1473,6 +1473,12 @@ class Game:
                     self.show_toast("창이 착탄 충격으로 파괴되었습니다", error=True)
 
     def _update_enemies(self, dt: float) -> None:
+        for map_name, offscreen_enemies in self.enemies.items():
+            if map_name != self.map_data.name:
+                for enemy in offscreen_enemies:
+                    if not enemy.alive:
+                        enemy.advance_death(dt)
+
         enemies = self._current_enemies()
         alerts: list[EnemyAI] = []
         for enemy in enemies:
@@ -1850,6 +1856,10 @@ class Game:
         return image
 
     def _draw_enemy(self, enemy: EnemyAI) -> None:
+        # Keep the defeated entry for map synchronization, but remove the corpse
+        # from the scene when its last pose has been held long enough.
+        if enemy.corpse_expired:
+            return
         size = enemy.display_size * self.camera_zoom
         flight_bob = 0.0
         dive_offset = 0.0
