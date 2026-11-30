@@ -523,6 +523,10 @@ class GameActionTests(unittest.TestCase):
             AWARENESS_ICON_PATHS["suspicious"],
             AWARENESS_ICON_PATHS["searching"],
         )
+        self.assertEqual(
+            AWARENESS_ICON_PATHS["searching"],
+            AWARENESS_ICON_PATHS["investigating"],
+        )
         self.assertNotEqual(
             AWARENESS_ICON_PATHS["suspicious"],
             AWARENESS_ICON_PATHS["alerted"],
@@ -958,6 +962,24 @@ class GameActionTests(unittest.TestCase):
 
         game._update_distraction_pulses(pulse.duration * 0.5)
         self.assertEqual([], game.distraction_pulses[FIRST_MAP])
+
+    def test_stone_impact_draws_two_expanding_sound_rings(self) -> None:
+        game = make_game()
+        game._emit_stone_distraction(500.0, 500.0)
+        pulse = game.distraction_pulses[FIRST_MAP][0]
+        pulse.advance(pulse.duration * 0.5)
+
+        with (
+            patch("CrowGame.game.p2.draw_circle") as draw_circle,
+            patch("CrowGame.game.pico_core.SDL_SetRenderDrawBlendMode"),
+        ):
+            game._draw_distraction_pulse(pulse)
+
+        self.assertEqual(2, draw_circle.call_count)
+        outer_radius = draw_circle.call_args_list[0].args[2]
+        inner_radius = draw_circle.call_args_list[1].args[2]
+        self.assertGreater(outer_radius, inner_radius)
+        self.assertGreater(inner_radius, 0)
 
     def test_projectile_that_misses_ai_does_not_deal_damage(self) -> None:
         game = make_game()

@@ -125,6 +125,7 @@ FRUIT_TREE_UNRIPE_SPRITE = ASSET_DIR / "fruit_tree_unripe.png"
 AWARENESS_ICON_PATHS = {
     "suspicious": ASSET_DIR / "ui" / "suspicion_question.png",
     "searching": ASSET_DIR / "ui" / "suspicion_question.png",
+    "investigating": ASSET_DIR / "ui" / "suspicion_question.png",
     "alerted": ASSET_DIR / "ui" / "alert_exclamation.png",
 }
 AWARENESS_ICON_SCREEN_SIZE = 58.0

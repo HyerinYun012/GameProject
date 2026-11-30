@@ -1938,6 +1938,27 @@ class Game:
             rotation, "", screen_x, screen_y, size, size
         )
 
+    def _draw_distraction_pulse(self, pulse: DistractionPulse) -> None:
+        screen_x, screen_y = self.world_to_screen(pulse.x, pulse.y)
+        outer_radius = max(
+            1,
+            round(pulse.radius * self.camera_zoom * pulse.progress),
+        )
+        inner_radius = max(1, round(outer_radius * 0.72))
+        alpha = max(0, round(210 * (1.0 - pulse.progress)))
+        pico_core.SDL_SetRenderDrawBlendMode(
+            pico_core.renderer, pico_core.SDL_BLENDMODE_BLEND
+        )
+        p2.draw_circle(
+            screen_x, screen_y, outer_radius, 255, 221, 121, alpha
+        )
+        p2.draw_circle(
+            screen_x, screen_y, inner_radius, 255, 241, 191, alpha
+        )
+        pico_core.SDL_SetRenderDrawBlendMode(
+            pico_core.renderer, pico_core.SDL_BLENDMODE_NONE
+        )
+
     def _draw_species_affinity(self) -> None:
         self.ui.draw_hud_panel(
             self.ui.HUD_COLUMN_LEFT, 483, self.ui.HUD_COLUMN_RIGHT, 607
@@ -2577,6 +2598,8 @@ class Game:
                 self._world_image(entity.sprite_path).draw(
                     entity_x, entity_y, draw_width, draw_height
                 )
+        for pulse in self._current_distraction_pulses():
+            self._draw_distraction_pulse(pulse)
         for enemy in self._current_enemies():
             self._draw_enemy(enemy)
         for utility in self._current_placed_utilities():
