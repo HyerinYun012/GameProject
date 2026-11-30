@@ -12,6 +12,7 @@ try:
         AI_ALERT_REFRESH_SECONDS,
         AI_SENSES,
         ANIMAL_ANIMATIONS,
+        ANIMAL_CORPSE_HOLD_SECONDS,
         ANIMAL_STATS,
         STONE_DISTRACTION_ARRIVAL_TILES,
         WORLD_TILE_SIZE,
@@ -24,6 +25,7 @@ except ImportError:  # pragma: no cover - direct script execution support.
         AI_ALERT_REFRESH_SECONDS,
         AI_SENSES,
         ANIMAL_ANIMATIONS,
+        ANIMAL_CORPSE_HOLD_SECONDS,
         ANIMAL_STATS,
         STONE_DISTRACTION_ARRIVAL_TILES,
         WORLD_TILE_SIZE,
@@ -60,6 +62,7 @@ class EnemyAI:
     distraction_x: float | None = None
     distraction_y: float | None = None
     distraction_timer: float = 0.0
+    death_elapsed: float = 0.0
 
     @classmethod
     def create(cls, animal: str, x: float, y: float) -> "EnemyAI":
@@ -69,6 +72,25 @@ class EnemyAI:
     @property
     def alive(self) -> bool:
         return self.hp > 0
+
+    @property
+    def death_animation_seconds(self) -> float:
+        frame_count, fps, _loops = ANIMAL_ANIMATIONS[self.animal]["death"]
+        return frame_count / fps
+
+    @property
+    def corpse_expired(self) -> bool:
+        return (
+            not self.alive
+            and self.death_elapsed
+            >= self.death_animation_seconds + ANIMAL_CORPSE_HOLD_SECONDS
+        )
+
+    def advance_death(self, dt: float) -> None:
+        if self.alive or self.corpse_expired:
+            return
+        self.death_elapsed += dt
+        self._advance_animation(dt)
 
     @property
     def display_size(self) -> float:
@@ -103,6 +125,7 @@ class EnemyAI:
         self.hp = max(0, self.hp - amount)
         self._clear_distraction()
         self.attack_pending = False
+        self.just_alerted = False
         self._set_state("death" if self.hp == 0 else "hurt")
         return previous - self.hp
 
@@ -237,6 +260,9 @@ class EnemyAI:
         camera_zoom: float = 1.0,
     ) -> float:
         del camera_zoom  # Perception is defined in world tiles, not zoomed pixels.
+        if not self.alive:
+            self.advance_death(dt)
+            return 0.0
         self.attack_cooldown = max(0.0, self.attack_cooldown - dt)
         self.provoked_timer = max(0.0, self.provoked_timer - dt)
         self.alert_refresh = max(0.0, self.alert_refresh - dt)
@@ -244,7 +270,7 @@ class EnemyAI:
         if self.distraction_timer <= 0.0 and self.distraction_x is not None:
             self._clear_distraction()
         self.just_alerted = False
-        if self.animal == "crow" and self.alive:
+        if self.animal == "crow":
             self.flight_clock += dt
 
         investigating = (
@@ -268,7 +294,7 @@ class EnemyAI:
                 self._set_state("idle")
 
         state_before = self.state
-        if state_before in ("hurt", "death", "attack"):
+        if state_before in ("hurt", "attack"):
             self._advance_animation(dt)
             if (
                 state_before == "attack"

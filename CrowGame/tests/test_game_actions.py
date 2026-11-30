@@ -23,6 +23,7 @@ from CrowGame.main import (  # noqa: E402
     AWARENESS_ICON_SCREEN_SIZE,
     AI_SENSES,
     ANIMAL_ANIMATIONS,
+    ANIMAL_CORPSE_HOLD_SECONDS,
     ANIMAL_STATS,
     CONFLICT_ENDING_CUTSCENE_PATHS,
     CUTSCENE_FADE_SECONDS,
@@ -517,6 +518,20 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual((4, 8.0, True), ANIMAL_ANIMATIONS["crow"]["idle"])
         self.assertEqual((6, 14.0, True), ANIMAL_ANIMATIONS["crow"]["walk"])
         self.assertEqual((6, 10.0, False), ANIMAL_ANIMATIONS["crow"]["death"])
+
+    def test_all_animals_keep_their_final_death_frame_before_expiring(self) -> None:
+        game = make_game()
+        for animal in ("crow", "wolf", "bear"):
+            with self.subTest(animal=animal):
+                enemy = EnemyAI.create(animal, 500.0, 500.0)
+                enemy.take_damage(enemy.max_hp)
+                self.assertFalse(enemy.corpse_expired)
+                enemy.update(enemy.death_animation_seconds + 0.01, game.map_data)
+                self.assertEqual(ANIMAL_ANIMATIONS[animal]["death"][0] - 1, enemy.frame_index)
+                enemy.update(ANIMAL_CORPSE_HOLD_SECONDS - 0.02, game.map_data)
+                self.assertFalse(enemy.corpse_expired)
+                enemy.update(0.02, game.map_data)
+                self.assertTrue(enemy.corpse_expired)
 
     def test_awareness_states_use_large_dedicated_icon_assets(self) -> None:
         self.assertEqual(
