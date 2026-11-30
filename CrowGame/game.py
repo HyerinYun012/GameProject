@@ -1456,9 +1456,19 @@ class Game:
                     projectile, projectile.target_x, projectile.target_y
                 )
                 if projectile.item_id == "stone":
-                    self._emit_stone_distraction(
+                    distracted = self._emit_stone_distraction(
                         projectile.target_x, projectile.target_y
                     )
+                    if distracted > 0:
+                        self.show_toast(
+                            f"돌 소리에 동물 {distracted}마리가 착탄 지점을 조사합니다",
+                            seconds=1.7,
+                        )
+                    else:
+                        self.show_toast(
+                            "돌이 떨어졌지만 주변 동물은 듣지 못했습니다",
+                            seconds=1.4,
+                        )
                 if spear_broke:
                     self.show_toast("창이 착탄 충격으로 파괴되었습니다", error=True)
 

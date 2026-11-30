@@ -982,6 +982,25 @@ class GameActionTests(unittest.TestCase):
         self.assertGreater(outer_radius, inner_radius)
         self.assertGreater(inner_radius, 0)
 
+    def test_missed_stone_reports_how_many_animals_investigate(self) -> None:
+        game = make_game()
+        game.model.tool_slot = ItemStack("stone")
+        self.assertTrue(game._throw_equipped_at_screen(1000.0, 360.0))
+        projectile = game.projectiles[FIRST_MAP][0]
+        crow = EnemyAI.create(
+            "crow", projectile.target_x, projectile.target_y + 300.0
+        )
+        game.enemies[FIRST_MAP] = [crow]
+
+        for _ in range(20):
+            game._update_projectiles(0.05)
+            if not game.projectiles[FIRST_MAP]:
+                break
+
+        self.assertEqual("investigating", crow.awareness)
+        self.assertIn("동물 1마리", game.toast)
+        self.assertIn("착탄 지점", game.toast)
+
     def test_projectile_that_misses_ai_does_not_deal_damage(self) -> None:
         game = make_game()
         enemy = EnemyAI.create("wolf", 560.0, 600.0)
