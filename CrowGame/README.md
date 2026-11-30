@@ -10,6 +10,22 @@
 python CrowGame/main.py
 ```
 
+## 코드 구조
+
+`main.py`는 실행 진입점과 기존 import 호환성만 담당합니다. 게임 기능은 다음 모듈의 객체와 규칙으로 분리되어 있습니다.
+
+- `game.py`: `Game` 클래스와 전체 게임 루프 조정
+- `player.py`: `Player` 이동, 체력, 스태미나, 애니메이션 상태
+- `enemy_ai.py`: `EnemyAI` 감지, 경보, 추격, 공격 상태
+- `game_ui.py`: `GameUI` 인벤토리, 제작, 장비, HUD 렌더링
+- `world_entity.py`: 맵 자원과 이벤트를 표현하는 `WorldEntity`
+- `world_objects.py`: 드래그, 월드 드롭, 설치물, 투사체 데이터 객체
+- `game_model.py`: 아이템, 인벤토리, 제작 도메인 모델
+- `map_system.py`: Tiled 맵 로딩과 충돌 처리
+- `game_config.py`: 게임 밸런스 설정값과 에셋 경로
+- `animation_data.py`: 캐릭터 프레임과 도구 동작 데이터
+- `game_time.py`, `affinity_system.py`, `geometry.py`: 시간, 호감도, 공통 값 객체와 계산 규칙
+
 ## 조작
 
 - `WASD`: 걷기
