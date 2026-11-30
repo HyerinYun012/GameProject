@@ -530,6 +530,27 @@ class GameActionTests(unittest.TestCase):
         crow._advance_animation(1.0 / 14.0)
         self.assertEqual(1, crow.frame_index)
 
+    def test_awareness_icons_are_hidden_at_80_even_before_the_next_ai_update(self) -> None:
+        game = make_game()
+        crow = EnemyAI.create("crow", game.player.x, game.player.y)
+        with (
+            patch.object(Game, "_animal_image") as animal_image,
+            patch.object(Game, "_world_image") as world_image,
+            patch("CrowGame.main.p2.draw_rectangle"),
+        ):
+            animal_image.return_value.h = 2048
+            for awareness, icon in AWARENESS_ICON_PATHS.items():
+                with self.subTest(awareness=awareness):
+                    crow.awareness = awareness
+                    game.species_affinity["crow"] = 79
+                    game._draw_enemy(crow)
+                    world_image.assert_called_once_with(icon)
+
+                    world_image.reset_mock()
+                    game.species_affinity["crow"] = 80
+                    game._draw_enemy(crow)
+                    world_image.assert_not_called()
+
     def test_crow_patrol_and_flight_clock_advance_without_stop_start_jitter(self) -> None:
         open_map = SimpleNamespace(
             resolve_movement=lambda x, y, dx, dy: (x + dx, y + dy)
@@ -934,8 +955,8 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual("near_friendly", affinity_relationship(99))
         self.assertEqual("reconciled", affinity_relationship(100))
 
-    def test_unreconciled_species_follow_into_later_maps(self) -> None:
-        affinity = {"crow": 0, "wolf": 0, "bear": 0}
+    def test_only_hostile_or_wary_species_follow_into_later_maps(self) -> None:
+        affinity = {"crow": 79, "wolf": 79, "bear": 0}
         self.assertEqual(
             ("crow",), desired_map_species("crow_map.json", affinity)
         )
@@ -947,18 +968,24 @@ class GameActionTests(unittest.TestCase):
             desired_map_species("bear_map.json", affinity),
         )
 
-        affinity["crow"] = 100
-        self.assertEqual(
-            ("wolf",), desired_map_species("wolf_map.json", affinity)
-        )
-        self.assertEqual(
-            ("bear", "wolf"), desired_map_species("bear_map.json", affinity)
-        )
+        for passive_affinity in (80, 99, 100):
+            with self.subTest(affinity=passive_affinity):
+                affinity["crow"] = passive_affinity
+                affinity["wolf"] = 79
+                self.assertEqual(
+                    ("crow",), desired_map_species("crow_map.json", affinity)
+                )
+                self.assertEqual(
+                    ("wolf",), desired_map_species("wolf_map.json", affinity)
+                )
+                self.assertEqual(
+                    ("bear", "wolf"), desired_map_species("bear_map.json", affinity)
+                )
 
-        affinity["wolf"] = 100
-        self.assertEqual(
-            ("bear",), desired_map_species("bear_map.json", affinity)
-        )
+                affinity["wolf"] = passive_affinity
+                self.assertEqual(
+                    ("bear",), desired_map_species("bear_map.json", affinity)
+                )
 
     def test_map_enemy_sync_adds_and_removes_following_species(self) -> None:
         game = make_game()
@@ -977,53 +1004,74 @@ class GameActionTests(unittest.TestCase):
             [enemy.animal for enemy in game.enemies[wolf_map.name]],
         )
 
-    def test_affinity_80_to_99_detects_but_never_attacks_first(self) -> None:
-        game = make_game()
-        game.player.x = 500.0
-        game.player.y = 500.0
-        passive_enemy = EnemyAI.create("crow", 535.0, 500.0)
-        hostile_enemy = EnemyAI.create("crow", 535.0, 500.0)
-        reconciled_enemy = EnemyAI.create("crow", 535.0, 500.0)
-        passive_enemy.direction_row = 6
-        hostile_enemy.direction_row = 6
-        reconciled_enemy.direction_row = 6
-
-        passive_damage = 0.0
-        hostile_damage = 0.0
-        for _ in range(30):
-            passive_damage += passive_enemy.update(
-                0.1, game.map_data, game.player, 99, game.camera_zoom
-            )
-            hostile_damage += hostile_enemy.update(
-                0.1, game.map_data, game.player, 79, game.camera_zoom
-            )
-        reconciled_damage = sum(
-            reconciled_enemy.update(
-                0.1, game.map_data, game.player, 100, game.camera_zoom
-            )
-            for _ in range(20)
+    def test_affinity_80_to_99_patrols_without_detecting_player(self) -> None:
+        open_map = SimpleNamespace(
+            resolve_movement=lambda x, y, dx, dy: (x + dx, y + dy)
         )
+        player = Player(sprite_sheet=None)
+        player.y = 500.0
+        for animal in ("crow", "wolf", "bear"):
+            for affinity in (80, 99):
+                with self.subTest(animal=animal, affinity=affinity):
+                    enemy = EnemyAI.create(animal, 500.0, 500.0)
+                    patrol_only = EnemyAI.create(animal, 500.0, 500.0)
+                    enemy.direction_row = patrol_only.direction_row = 2
 
-        self.assertEqual("alerted", passive_enemy.awareness)
-        self.assertEqual(0.0, passive_damage)
-        self.assertGreater(hostile_damage, 0.0)
-        self.assertEqual(0.0, reconciled_damage)
+                    for step in range(30):
+                        player.x = 535.0 + step * 3.0
+                        damage = enemy.update(0.1, open_map, player, affinity)
+                        self.assertEqual(0.0, damage)
+                        patrol_only.update(0.1, open_map, affinity=affinity)
+                        self.assertEqual("unaware", enemy.awareness)
+                        self.assertEqual(
+                            (patrol_only.x, patrol_only.y), (enemy.x, enemy.y)
+                        )
+                    self.assertGreater(enemy.patrol_clock, 0.0)
+                    self.assertNotEqual((500.0, 500.0), (enemy.x, enemy.y))
 
-    def test_affinity_80_to_99_can_retaliate_after_player_attacks(self) -> None:
+    def test_affinity_reaching_80_cancels_an_existing_attack(self) -> None:
         game = make_game()
         game.player.x = 500.0
         game.player.y = 500.0
         crow = EnemyAI.create("crow", 535.0, 500.0)
-        crow.take_damage(1)
+        crow.direction_row = 6
         crow.receive_alert(game.player.x, game.player.y)
+        crow.update(0.01, game.map_data, game.player, 79)
+        self.assertEqual("attack", crow.state)
+        self.assertTrue(crow.attack_pending)
 
-        damage = 0.0
-        for _ in range(40):
-            damage += crow.update(
-                0.1, game.map_data, game.player, 94, game.camera_zoom
-            )
+        self.assertEqual(0.0, crow.update(0.2, game.map_data, game.player, 80))
+        self.assertFalse(crow.attack_pending)
+        self.assertFalse(crow.just_alerted)
+        self.assertEqual("unaware", crow.awareness)
+        self.assertIsNone(crow.last_seen_x)
+        self.assertIsNone(crow.last_seen_y)
 
-        self.assertGreater(damage, 0.0)
+    def test_reaction_to_hits_uses_affinity_after_the_penalty(self) -> None:
+        for before, expected_awareness in ((85, "unaware"), (84, "alerted")):
+            with self.subTest(affinity=before):
+                game = make_game()
+                game.player.x, game.player.y = 500.0, 500.0
+                game.player.direction = "right"
+                game.species_affinity["crow"] = before
+                crow = EnemyAI.create("crow", 535.0, 500.0)
+                game.enemies[FIRST_MAP] = [crow]
+
+                game._use_primary_attack()
+
+                self.assertEqual(30, crow.hp)
+                self.assertEqual("hurt", crow.state)
+                self.assertEqual(before - 5, game.species_affinity["crow"])
+                self.assertEqual(expected_awareness, crow.awareness)
+                damage = sum(
+                    crow.update(0.05, game.map_data, game.player, before - 5)
+                    for _ in range(40)
+                )
+                if before == 85:
+                    self.assertEqual("unaware", crow.awareness)
+                    self.assertEqual(0.0, damage)
+                else:
+                    self.assertGreater(damage, 0.0)
 
     def test_detection_uses_distance_angle_and_confirmation_time(self) -> None:
         game = make_game()
@@ -1099,26 +1147,29 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual(600.0, nearby_wolf.last_seen_x)
         self.assertNotEqual("alerted", distant_wolf.awareness)
 
-    def test_reconciled_species_ignores_crow_alert(self) -> None:
+    def test_passive_species_ignore_crow_alert(self) -> None:
         game = make_game()
         game.map_data = SimpleNamespace(
             name=FIRST_MAP,
             resolve_movement=lambda x, y, dx, dy: (x + dx, y + dy),
         )
-        game.species_affinity["wolf"] = 100
+        game.species_affinity["wolf"] = 80
+        game.species_affinity["bear"] = 99
         game.player.x = 600.0
         game.player.y = 500.0
         crow = EnemyAI.create("crow", 500.0, 500.0)
         wolf = EnemyAI.create("wolf", 500.0, 800.0)
+        bear = EnemyAI.create("bear", 600.0, 800.0)
         crow.direction_row = 2
         wolf.direction_row = 4
-        game.enemies[FIRST_MAP] = [crow, wolf]
+        game.enemies[FIRST_MAP] = [crow, wolf, bear]
 
         game._update_enemies(0.4)
         game._update_enemies(0.41)
 
         self.assertEqual("alerted", crow.awareness)
         self.assertEqual("unaware", wolf.awareness)
+        self.assertEqual("unaware", bear.awareness)
 
     def test_bear_stays_at_habitat_until_detection_or_alert(self) -> None:
         game = make_game()

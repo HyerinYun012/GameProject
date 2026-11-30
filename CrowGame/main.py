@@ -340,6 +340,7 @@ MAP_SPECIES = {
 }
 SPECIES_LABELS = {"crow": "까마귀", "wolf": "늑대", "bear": "곰"}
 AFFINITY_MAX = 100
+AFFINITY_NEAR_FRIENDLY = 80
 AFFINITY_LOSS_PER_HIT = 5
 AI_SENSES: dict[str, dict[str, float]] = {
     "crow": {
@@ -384,7 +385,7 @@ AFFINITY_COLORS = {
 def affinity_relationship(value: int) -> str:
     if value >= 100:
         return "reconciled"
-    if value >= 80:
+    if value >= AFFINITY_NEAR_FRIENDLY:
         return "near_friendly"
     if value >= 40:
         return "wary"
@@ -394,13 +395,13 @@ def affinity_relationship(value: int) -> str:
 def desired_map_species(
     map_name: str, species_affinity: dict[str, int]
 ) -> tuple[str, ...]:
-    """Return native animals plus unresolved species that follow downstream."""
+    """Return native animals and hostile or wary species that follow downstream."""
     desired = list(MAP_NATIVE_AI_KINDS.get(map_name, ()))
     if map_name in ("wolf_map.json", "bear_map.json"):
-        if species_affinity.get("crow", 0) < AFFINITY_MAX:
+        if species_affinity.get("crow", 0) < AFFINITY_NEAR_FRIENDLY:
             desired.append("crow")
     if map_name == "bear_map.json":
-        if species_affinity.get("wolf", 0) < AFFINITY_MAX:
+        if species_affinity.get("wolf", 0) < AFFINITY_NEAR_FRIENDLY:
             desired.append("wolf")
     return tuple(desired)
 
@@ -563,7 +564,6 @@ class EnemyAI:
             return 0
         previous = self.hp
         self.hp = max(0, self.hp - amount)
-        self.provoked_timer = AI_PROVOKED_SECONDS
         self.attack_pending = False
         self._set_state("death" if self.hp == 0 else "hurt")
         return previous - self.hp
@@ -588,8 +588,8 @@ class EnemyAI:
         )
         return directions[self.direction_row % 8]
 
-    def _can_see_player(self, player: Player, affinity: int) -> bool:
-        if affinity >= AFFINITY_MAX or player.dead or not self.alive:
+    def _can_see_player(self, player: Player) -> bool:
+        if player.dead or not self.alive:
             return False
         senses = AI_SENSES[self.animal]
         dx = player.x - self.x
@@ -688,16 +688,22 @@ class EnemyAI:
         if self.animal == "crow" and self.alive:
             self.flight_clock += dt
 
+        ignores_player = affinity >= AFFINITY_NEAR_FRIENDLY
+        if ignores_player:
+            self.awareness = "unaware"
+            self.suspicion_timer = 0.0
+            self.last_seen_x = None
+            self.last_seen_y = None
+            self.search_clock = 0.0
+            self.search_timer = 0.0
+            self.alert_refresh = 0.0
+            self.provoked_timer = 0.0
+            self.attack_pending = False
+            if self.state == "attack":
+                self._set_state("idle")
+
         state_before = self.state
         if state_before in ("hurt", "death", "attack"):
-            if (
-                state_before == "attack"
-                and affinity >= 80
-                and self.provoked_timer <= 0
-            ):
-                self.attack_pending = False
-                self._set_state("idle")
-                return 0.0
             self._advance_animation(dt)
             if (
                 state_before == "attack"
@@ -708,14 +714,11 @@ class EnemyAI:
                 return float(ANIMAL_STATS[self.animal]["attack_damage"])
             return 0.0
 
-        sees_player = player is not None and self._can_see_player(player, affinity)
+        sees_player = (
+            not ignores_player and player is not None and self._can_see_player(player)
+        )
         senses = AI_SENSES[self.animal]
-        if affinity >= AFFINITY_MAX:
-            self.awareness = "unaware"
-            self.suspicion_timer = 0.0
-            self.last_seen_x = None
-            self.last_seen_y = None
-        elif sees_player and player is not None:
+        if sees_player and player is not None:
             self.last_seen_x = player.x
             self.last_seen_y = player.y
             self.search_timer = senses["search_seconds"]
@@ -746,11 +749,7 @@ class EnemyAI:
                 self._face_vector(player.x - self.x, player.y - self.y)
                 attack_range = float(ANIMAL_STATS[self.animal]["attack_range"])
                 if math.hypot(player.x - self.x, player.y - self.y) <= attack_range:
-                    can_attack_first = affinity < 80
-                    may_retaliate = self.provoked_timer > 0
-                    if self.attack_cooldown <= 0 and (
-                        can_attack_first or may_retaliate
-                    ):
+                    if self.attack_cooldown <= 0:
                         self._set_state("attack")
                         self.attack_pending = True
                         self.attack_cooldown = float(
@@ -779,7 +778,9 @@ class EnemyAI:
                 target_y = self.last_seen_y + math.sin(self.search_clock * 1.4) * radius
                 target_x, target_y = self._chase_target(target_x, target_y)
                 self._move_toward(target_x, target_y, dt, map_data)
-        elif self.animal == "bear":
+        elif self.animal == "bear" and not (
+            AFFINITY_NEAR_FRIENDLY <= affinity < AFFINITY_MAX
+        ):
             if math.hypot(self.home_x - self.x, self.home_y - self.y) > 16.0:
                 self._move_toward(self.home_x, self.home_y, dt, map_data)
             else:
@@ -793,7 +794,7 @@ class EnemyAI:
                 target_x = self.home_x + math.cos(patrol_angle) * 190.0
                 target_y = self.home_y + math.sin(patrol_angle) * 125.0
             else:
-                radius = 105.0
+                radius = 80.0 if self.animal == "bear" else 105.0
                 target_x = self.home_x + math.cos(self.patrol_clock * 0.65) * radius
                 target_y = self.home_y + math.sin(self.patrol_clock * 0.47) * radius
             self._move_toward(target_x, target_y, dt, map_data)
@@ -2320,6 +2321,16 @@ class Game:
         self.species_affinity[species] = updated
         return updated
 
+    def _hit_enemy(self, enemy: EnemyAI, amount: int) -> tuple[int, int]:
+        damage = enemy.take_damage(amount)
+        if damage <= 0:
+            return damage, self.species_affinity[enemy.animal]
+        affinity = self._adjust_species_affinity(enemy.animal, -AFFINITY_LOSS_PER_HIT)
+        if enemy.alive and affinity < AFFINITY_NEAR_FRIENDLY:
+            enemy.provoked_timer = AI_PROVOKED_SECONDS
+            enemy.receive_alert(self.player.x, self.player.y)
+        return damage, affinity
+
     def _wear_equipped_item(
         self, ref: SlotRef, amount: int
     ) -> tuple[bool, int | None, str]:
@@ -2480,11 +2491,7 @@ class Game:
             if enemy is None:
                 self.show_toast("맨손 공격")
                 return
-            damage = enemy.take_damage(UNARMED_DAMAGE)
-            enemy.receive_alert(self.player.x, self.player.y)
-            affinity = self._adjust_species_affinity(
-                enemy.animal, -AFFINITY_LOSS_PER_HIT
-            )
+            damage, affinity = self._hit_enemy(enemy, UNARMED_DAMAGE)
             self.show_toast(
                 f"{self._enemy_label(enemy)} 맨손 명중 · {damage} 피해 · "
                 f"호감도 -{AFFINITY_LOSS_PER_HIT} ({affinity}/100)",
@@ -2513,8 +2520,9 @@ class Game:
                     MELEE_RANGE_TILES[tool.item_id]
                 )
                 if enemy is not None:
-                    damage = enemy.take_damage(MELEE_DAMAGE[tool.item_id])
-                    enemy.receive_alert(self.player.x, self.player.y)
+                    damage, affinity = self._hit_enemy(
+                        enemy, MELEE_DAMAGE[tool.item_id]
+                    )
                     durability_text = ""
                     if tool.item_id in ("wooden_sword", "stone_sword"):
                         broke, remaining, label = self._wear_equipped_item(
@@ -2525,9 +2533,6 @@ class Game:
                             if broke
                             else f" · 내구도 {remaining}/{tool.max_durability}"
                         )
-                    affinity = self._adjust_species_affinity(
-                        enemy.animal, -AFFINITY_LOSS_PER_HIT
-                    )
                     self.show_toast(
                         f"{self._enemy_label(enemy)} 근접 명중 · {damage} 피해 · "
                         f"호감도 -{AFFINITY_LOSS_PER_HIT} ({affinity}/100)"
@@ -3265,10 +3270,8 @@ class Game:
                     hit_enemy = enemy
                     break
             if hit_enemy is not None:
-                damage = hit_enemy.take_damage(PROJECTILE_DAMAGE[projectile.item_id])
-                hit_enemy.receive_alert(self.player.x, self.player.y)
-                affinity = self._adjust_species_affinity(
-                    hit_enemy.animal, -AFFINITY_LOSS_PER_HIT
+                damage, affinity = self._hit_enemy(
+                    hit_enemy, PROJECTILE_DAMAGE[projectile.item_id]
                 )
                 projectiles.remove(projectile)
                 spear_broke = self._land_projectile(
@@ -3336,7 +3339,7 @@ class Game:
             for target in enemies:
                 if target is source or not target.alive:
                     continue
-                if self.species_affinity[target.animal] >= AFFINITY_MAX:
+                if self.species_affinity[target.animal] >= AFFINITY_NEAR_FRIENDLY:
                     continue
                 if source.animal == "crow" and target.animal not in ("wolf", "bear"):
                     continue
@@ -3747,7 +3750,10 @@ class Game:
                 True,
             )
             indicator_path = AWARENESS_ICON_PATHS.get(enemy.awareness)
-            if indicator_path is not None:
+            if (
+                indicator_path is not None
+                and self.species_affinity[enemy.animal] < AFFINITY_NEAR_FRIENDLY
+            ):
                 self._world_image(indicator_path).draw(
                     screen_x,
                     bar_bottom + AWARENESS_ICON_CENTER_OFFSET,
