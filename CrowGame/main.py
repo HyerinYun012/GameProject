@@ -29,6 +29,7 @@ try:  # Works both as ``python main.py`` and ``python -m CrowGame.main``.
         night_darkness_progress,
         stamina_recovery_multiplier,
     )
+    from .geometry import Rect, SpriteFrame, direction_from_vector
     from .map_system import (
         FIRST_MAP,
         GID_DIAGONAL_FLIP,
@@ -58,6 +59,7 @@ except ImportError:  # pragma: no cover - exercised by the normal command file.
         night_darkness_progress,
         stamina_recovery_multiplier,
     )
+    from geometry import Rect, SpriteFrame, direction_from_vector
     from map_system import (
         FIRST_MAP,
         GID_DIAGONAL_FLIP,
@@ -73,57 +75,6 @@ except ImportError:  # pragma: no cover - exercised by the normal command file.
 
 
 """Configuration is re-exported here for existing scripts and tests."""
-
-def direction_from_vector(dx: float, dy: float, fallback: str = "down") -> str:
-    """Quantize a vector to the nearest of the character sheet's 8 directions."""
-    if math.isclose(dx, 0.0) and math.isclose(dy, 0.0):
-        return fallback
-    octant = round(math.atan2(dy, dx) / (math.pi / 4.0)) % 8
-    return (
-        "right",
-        "up_right",
-        "up",
-        "up_left",
-        "left",
-        "down_left",
-        "down",
-        "down_right",
-    )[octant]
-
-
-@dataclass(frozen=True, slots=True)
-class SpriteFrame:
-    left: int
-    top: int
-    flip: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class Rect:
-    cx: float
-    cy: float
-    width: float
-    height: float
-
-    @property
-    def left(self) -> float:
-        return self.cx - self.width / 2
-
-    @property
-    def right(self) -> float:
-        return self.cx + self.width / 2
-
-    @property
-    def bottom(self) -> float:
-        return self.cy - self.height / 2
-
-    @property
-    def top(self) -> float:
-        return self.cy + self.height / 2
-
-    def contains(self, x: float, y: float) -> bool:
-        return self.left <= x <= self.right and self.bottom <= y <= self.top
-
 
 @dataclass(slots=True)
 class DragState:
