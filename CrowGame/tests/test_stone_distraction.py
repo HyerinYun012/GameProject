@@ -16,6 +16,7 @@ from CrowGame.game_config import (  # noqa: E402
     STONE_DISTRACTION_SECONDS,
 )
 from CrowGame.world_objects import DistractionPulse  # noqa: E402
+from CrowGame.enemy_ai import EnemyAI  # noqa: E402
 
 
 class StoneDistractionTests(unittest.TestCase):
@@ -41,6 +42,29 @@ class StoneDistractionTests(unittest.TestCase):
         pulse.advance(0.3)
         self.assertFalse(pulse.alive)
         self.assertEqual(1.0, pulse.progress)
+
+    def test_animal_records_a_heard_stone_as_its_investigation_target(self) -> None:
+        wolf = EnemyAI.create("wolf", 100.0, 100.0)
+        wolf.receive_alert(20.0, 20.0)
+        wolf._set_state("attack")
+        wolf.attack_pending = True
+
+        self.assertTrue(wolf.receive_distraction(300.0, 220.0, 4.0))
+
+        self.assertEqual("investigating", wolf.awareness)
+        self.assertEqual((300.0, 220.0), (wolf.distraction_x, wolf.distraction_y))
+        self.assertEqual(4.0, wolf.distraction_timer)
+        self.assertIsNone(wolf.last_seen_x)
+        self.assertIsNone(wolf.last_seen_y)
+        self.assertFalse(wolf.attack_pending)
+        self.assertEqual("idle", wolf.state)
+
+    def test_dead_animal_does_not_react_to_a_stone(self) -> None:
+        bear = EnemyAI.create("bear", 100.0, 100.0)
+        bear.take_damage(bear.max_hp)
+
+        self.assertFalse(bear.receive_distraction(200.0, 200.0, 4.0))
+        self.assertIsNone(bear.distraction_x)
 
 
 if __name__ == "__main__":

@@ -55,6 +55,9 @@ class EnemyAI:
     alert_refresh: float = 0.0
     just_alerted: bool = False
     flight_clock: float = 0.0
+    distraction_x: float | None = None
+    distraction_y: float | None = None
+    distraction_timer: float = 0.0
 
     @classmethod
     def create(cls, animal: str, x: float, y: float) -> "EnemyAI":
@@ -141,6 +144,24 @@ class EnemyAI:
         self.suspicion_timer = AI_SENSES[self.animal]["confirm_seconds"]
         self.search_timer = AI_SENSES[self.animal]["search_seconds"]
         self.search_clock = 0.0
+
+    def receive_distraction(self, x: float, y: float, duration: float) -> bool:
+        if not self.alive or duration <= 0.0:
+            return False
+        self.distraction_x = x
+        self.distraction_y = y
+        self.distraction_timer = duration
+        self.awareness = "investigating"
+        self.suspicion_timer = 0.0
+        self.last_seen_x = None
+        self.last_seen_y = None
+        self.search_clock = 0.0
+        self.search_timer = 0.0
+        self.alert_refresh = 0.0
+        self.attack_pending = False
+        if self.state == "attack":
+            self._set_state("idle")
+        return True
 
     def _chase_target(self, target_x: float, target_y: float) -> tuple[float, float]:
         max_distance = AI_SENSES[self.animal]["max_chase_tiles"] * WORLD_TILE_SIZE
