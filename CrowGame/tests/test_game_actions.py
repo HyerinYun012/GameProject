@@ -902,6 +902,25 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual(2, game.model.tool_slot.count)
         self.assertEqual("stone", game.projectiles[FIRST_MAP][0].item_id)
 
+    def test_stone_impact_distracts_only_animals_inside_their_hearing_range(self) -> None:
+        game = make_game()
+        impact_x, impact_y = 500.0, 500.0
+        nearby_wolf = EnemyAI.create("wolf", impact_x + 5 * WORLD_TILE_SIZE, impact_y)
+        distant_bear = EnemyAI.create("bear", impact_x + 8 * WORLD_TILE_SIZE, impact_y)
+        dead_crow = EnemyAI.create("crow", impact_x, impact_y)
+        dead_crow.take_damage(dead_crow.max_hp)
+        game.enemies[FIRST_MAP] = [nearby_wolf, distant_bear, dead_crow]
+
+        distracted = game._emit_stone_distraction(impact_x, impact_y)
+
+        self.assertEqual(1, distracted)
+        self.assertEqual("investigating", nearby_wolf.awareness)
+        self.assertEqual("unaware", distant_bear.awareness)
+        self.assertEqual("death", dead_crow.state)
+        self.assertEqual(1, len(game.distraction_pulses[FIRST_MAP]))
+        pulse = game.distraction_pulses[FIRST_MAP][0]
+        self.assertEqual((impact_x, impact_y), (pulse.x, pulse.y))
+
     def test_projectile_that_misses_ai_does_not_deal_damage(self) -> None:
         game = make_game()
         enemy = EnemyAI.create("wolf", 560.0, 600.0)

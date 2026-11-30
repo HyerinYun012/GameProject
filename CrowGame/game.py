@@ -720,6 +720,27 @@ class Game:
     def _current_distraction_pulses(self) -> list[DistractionPulse]:
         return self.distraction_pulses.setdefault(self.map_data.name, [])
 
+    def _emit_stone_distraction(self, x: float, y: float) -> int:
+        radius = max(STONE_DISTRACTION_HEARING_TILES.values()) * WORLD_TILE_SIZE
+        self._current_distraction_pulses().append(
+            DistractionPulse(
+                x,
+                y,
+                radius,
+                STONE_DISTRACTION_PULSE_SECONDS,
+            )
+        )
+        distracted = 0
+        for enemy in self._current_enemies():
+            hearing_radius = (
+                STONE_DISTRACTION_HEARING_TILES[enemy.animal] * WORLD_TILE_SIZE
+            )
+            if math.hypot(enemy.x - x, enemy.y - y) > hearing_radius:
+                continue
+            if enemy.receive_distraction(x, y, STONE_DISTRACTION_SECONDS):
+                distracted += 1
+        return distracted
+
     def _nearest_melee_enemy(self, range_tiles: float) -> EnemyAI | None:
         facing_x, facing_y = DIRECTION_VECTORS[self.player.direction]
         nearest: EnemyAI | None = None
