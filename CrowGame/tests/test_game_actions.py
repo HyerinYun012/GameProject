@@ -54,6 +54,7 @@ from CrowGame.main import (  # noqa: E402
     TORCH_VISION_RADIUS,
     WINDOW_HEIGHT,
     WORLD_TILE_SIZE,
+    DistractionPulse,
     DragState,
     EnemyAI,
     Game,
@@ -130,6 +131,7 @@ def make_game() -> Game:
     game.placed_utilities = {FIRST_MAP: []}
     game.enemies = {FIRST_MAP: []}
     game.projectiles = {FIRST_MAP: []}
+    game.distraction_pulses = {FIRST_MAP: []}
     game.species_affinity = {"crow": 0, "wolf": 0, "bear": 0}
     game.ending_variant = ""
     return game
@@ -417,6 +419,9 @@ class GameActionTests(unittest.TestCase):
         ]
         game.enemies["old_map.json"] = [EnemyAI.create("bear", 50.0, 60.0)]
         game.projectiles["old_map.json"] = []
+        game.distraction_pulses["old_map.json"] = [
+            DistractionPulse(70.0, 80.0, 90.0, 1.0)
+        ]
         game.species_affinity = {"crow": 100, "wolf": 80, "bear": 40}
         game.ending_variant = "대립 엔딩"
         game.game_over = True
@@ -441,6 +446,7 @@ class GameActionTests(unittest.TestCase):
         self.assertNotIn("old_map.json", game.placed_utilities)
         self.assertNotIn("old_map.json", game.enemies)
         self.assertNotIn("old_map.json", game.projectiles)
+        self.assertNotIn("old_map.json", game.distraction_pulses)
         self.assertEqual({"crow": 0, "wolf": 0, "bear": 0}, game.species_affinity)
         self.assertEqual("", game.ending_variant)
         self.assertEqual(GAME_START_MINUTES, game.game_minutes)

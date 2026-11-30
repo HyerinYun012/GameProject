@@ -48,7 +48,13 @@ try:  # Works both as ``python main.py`` and ``python -m CrowGame.main``.
     from .enemy_ai import EnemyAI
     from .player import Player
     from .game_ui import GameUI
-    from .world_objects import DragState, PlacedUtility, ThrownProjectile, WorldDrop
+    from .world_objects import (
+        DistractionPulse,
+        DragState,
+        PlacedUtility,
+        ThrownProjectile,
+        WorldDrop,
+    )
     from .world_entity import WorldEntity, tiled_gid_transform
     from .map_system import (
         FIRST_MAP,
@@ -98,7 +104,13 @@ except ImportError:  # pragma: no cover - exercised by the normal command file.
     from enemy_ai import EnemyAI
     from player import Player
     from game_ui import GameUI
-    from world_objects import DragState, PlacedUtility, ThrownProjectile, WorldDrop
+    from world_objects import (
+        DistractionPulse,
+        DragState,
+        PlacedUtility,
+        ThrownProjectile,
+        WorldDrop,
+    )
     from world_entity import WorldEntity, tiled_gid_transform
     from map_system import (
         FIRST_MAP,
@@ -173,6 +185,7 @@ class Game:
         self.world_entities: dict[str, list[WorldEntity]] = {}
         self.enemies: dict[str, list[EnemyAI]] = {}
         self.projectiles: dict[str, list[ThrownProjectile]] = {}
+        self.distraction_pulses: dict[str, list[DistractionPulse]] = {}
         self.species_affinity = {species: 0 for species in SPECIES_LABELS}
         self.map_data: MapData
         self.map_background: p2.Image | None
@@ -703,6 +716,9 @@ class Game:
 
     def _current_projectiles(self) -> list[ThrownProjectile]:
         return self.projectiles.setdefault(self.map_data.name, [])
+
+    def _current_distraction_pulses(self) -> list[DistractionPulse]:
+        return self.distraction_pulses.setdefault(self.map_data.name, [])
 
     def _nearest_melee_enemy(self, range_tiles: float) -> EnemyAI | None:
         facing_x, facing_y = DIRECTION_VECTORS[self.player.direction]
@@ -1585,6 +1601,7 @@ class Game:
         self.world_drops.setdefault(map_name, [])
         self.placed_utilities.setdefault(map_name, [])
         self.projectiles.setdefault(map_name, [])
+        self.distraction_pulses.setdefault(map_name, [])
         if reloaded or map_name not in self.world_entities:
             self.world_entities[map_name] = [
                 WorldEntity.create(definition) for definition in map_data.entities
