@@ -223,12 +223,20 @@ class EnemyAI:
         )
 
     def _move_toward(
-        self, target_x: float, target_y: float, dt: float, map_data: MapData
+        self, target_x: float, target_y: float, dt: float, map_data: MapData,
+        *, follow_path: bool = False,
     ) -> None:
+        if dt <= 0.0:
+            return
         dx = target_x - self.x
         dy = target_y - self.y
         distance = math.hypot(dx, dy)
-        stop_distance = 2.0 if self.animal == "crow" else 12.0
+        if self.animal == "crow":
+            stop_distance = 2.0
+        else:
+            # A patrol target keeps moving. A fixed arrival radius makes the
+            # animal stop and start again whenever it catches up to the path.
+            stop_distance = 0.0 if follow_path else 12.0
         if distance <= stop_distance:
             if self.animal == "crow":
                 # The patrol target itself moves a small amount every frame.
@@ -420,7 +428,7 @@ class EnemyAI:
             else:
                 target_x = self.home_x + math.cos(self.patrol_clock * 0.65) * radius_x
                 target_y = self.home_y + math.sin(self.patrol_clock * 0.47) * radius_y
-            self._move_toward(target_x, target_y, dt, map_data)
+            self._move_toward(target_x, target_y, dt, map_data, follow_path=True)
         self._advance_animation(dt)
         return 0.0
 

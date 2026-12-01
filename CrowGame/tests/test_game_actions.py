@@ -704,6 +704,23 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual({"walk"}, set(states))
         self.assertAlmostEqual(6.0, crow.flight_clock, places=5)
 
+    def test_wolf_and_bear_patrols_play_the_full_walk_cycle_without_idle_flashes(self) -> None:
+        for map_name, affinity in (("wolf_map.json", 0), ("bear_map.json", 80)):
+            map_data = load_map_data(map_name)
+            for fps in (30, 60, 144):
+                with self.subTest(map_name=map_name, fps=fps):
+                    enemy = Game._spawn_map_enemies(map_data)[0]
+                    seen_frames = set()
+                    for _ in range(16 * fps):
+                        enemy.update(1.0 / fps, map_data, affinity=affinity)
+                        self.assertEqual("walk", enemy.state)
+                        # Repeated SDL timestamps should not interrupt a walk.
+                        enemy.update(0.0, map_data, affinity=affinity)
+                        self.assertEqual("walk", enemy.state)
+                        seen_frames.add(enemy.frame_index)
+                    frame_count = ANIMAL_ANIMATIONS[enemy.animal]["walk"][0]
+                    self.assertEqual(set(range(frame_count)), seen_frames)
+
     def test_forest_crows_patrol_inside_their_own_habitats(self) -> None:
         crow_map = load_map_data("crow_map.json")
         crows = Game._spawn_map_enemies(crow_map)
