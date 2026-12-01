@@ -183,11 +183,12 @@ class GameActionTests(unittest.TestCase):
         game = make_game()
 
         self.assertEqual("08:00", format_game_time(game.game_minutes))
-        game._advance_game_clock(30.0)
+        game._advance_game_clock(20.0)
         self.assertEqual("09:00", format_game_time(game.game_minutes))
 
         game.game_minutes = 23 * 60 + 59
         game._advance_game_clock(0.5)
+        self.assertEqual(0.5, game.game_minutes)
         self.assertEqual("12:00", format_game_time(game.game_minutes))
 
     def test_dusk_night_and_dawn_darkness_are_continuous(self) -> None:
