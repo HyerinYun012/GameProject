@@ -5,6 +5,7 @@ import math
 import unittest
 import wave
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -720,6 +721,36 @@ class GameActionTests(unittest.TestCase):
                         seen_frames.add(enemy.frame_index)
                     frame_count = ANIMAL_ANIMATIONS[enemy.animal]["walk"][0]
                     self.assertEqual(set(range(frame_count)), seen_frames)
+
+    def test_ground_animals_keep_walking_through_brief_collision_stalls(self) -> None:
+        map_data = replace(
+            load_map_data("wolf_map.json"),
+            collisions=(WorldRect(600, 400, 48, 200),),
+        )
+        for animal in ("wolf", "bear"):
+            with self.subTest(animal=animal):
+                enemy = EnemyAI.create(animal, 580.0, 480.0)
+                enemy._move_toward(580.0, 700.0, 0.05, map_data)
+                fps = ANIMAL_ANIMATIONS[animal]["walk"][1]
+                enemy._advance_animation(2.0 / fps)
+                position = (enemy.x, enemy.y)
+                frame = enemy.frame_index
+
+                enemy._move_toward(700.0, enemy.y, 0.05, map_data)
+                self.assertEqual(position, (enemy.x, enemy.y))
+                self.assertEqual("walk", enemy.state)
+                self.assertEqual(frame, enemy.frame_index)
+
+                enemy._move_toward(580.0, 700.0, 0.05, map_data)
+                self.assertGreater(enemy.y, position[1])
+                enemy._move_toward(700.0, enemy.y, 0.10, map_data)
+                self.assertEqual("walk", enemy.state)
+                enemy._move_toward(700.0, enemy.y, 0.05, map_data)
+                self.assertEqual("idle", enemy.state)
+
+                enemy._move_toward(580.0, 700.0, 0.05, map_data)
+                enemy._move_toward(enemy.x, enemy.y, 0.05, map_data)
+                self.assertEqual("idle", enemy.state)
 
     def test_forest_crows_patrol_inside_their_own_habitats(self) -> None:
         crow_map = load_map_data("crow_map.json")

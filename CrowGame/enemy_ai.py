@@ -35,6 +35,9 @@ except ImportError:  # pragma: no cover - direct script execution support.
     from map_system import MapData
 
 
+_GROUND_WALK_STALL_SECONDS = 0.12
+
+
 @dataclass(slots=True)
 class EnemyAI:
     animal: str
@@ -66,6 +69,7 @@ class EnemyAI:
     distraction_timer: float = 0.0
     death_elapsed: float = 0.0
     crow_death_dive: float = 0.0
+    _walk_stall_seconds: float = 0.0
 
     @classmethod
     def create(cls, animal: str, x: float, y: float) -> "EnemyAI":
@@ -122,6 +126,7 @@ class EnemyAI:
         self.state = state
         self.frame_index = 0
         self.frame_clock = 0.0
+        self._walk_stall_seconds = 0.0
 
     def _clear_distraction(self) -> None:
         self.distraction_x = None
@@ -249,7 +254,7 @@ class EnemyAI:
                     self.y = target_y
                     self._face_vector(dx, dy)
                 self._set_state("walk")
-            else:
+            elif not follow_path:
                 self._set_state("idle")
             return
         speed = float(ANIMAL_STATS[self.animal]["speed"])
@@ -268,10 +273,17 @@ class EnemyAI:
         moved_y = next_y - self.y
         self.x, self.y = next_x, next_y
         if math.hypot(moved_x, moved_y) > 0.01:
+            self._walk_stall_seconds = 0.0
             self._face_vector(moved_x, moved_y)
             self._set_state("walk")
-        else:
+        elif self.animal == "crow":
             self._set_state("idle")
+        elif self.state == "walk":
+            # A ground collision can stop one update on the way past a corner.
+            # Keep the current walk cycle until the animal is actually stuck.
+            self._walk_stall_seconds += dt
+            if self._walk_stall_seconds >= _GROUND_WALK_STALL_SECONDS:
+                self._set_state("idle")
 
     def update(
         self,
