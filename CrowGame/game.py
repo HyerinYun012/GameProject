@@ -988,6 +988,7 @@ class Game:
         self.drag = None
         self.pressed.clear()
         self.player.start_action("fish")
+        self._play_action_sound("fishing_cast")
         self.show_toast("낚시 시작 · 입질 신호를 기다리세요")
 
     def _begin_fishing_minigame(self) -> None:
@@ -1044,6 +1045,7 @@ class Game:
             if self.fishing_bite_timer <= 0.0:
                 self.fishing_state = "bite"
                 self.fishing_reaction_timer = FISHING_REACTION_SECONDS
+                self._play_action_sound("fishing_bite")
                 self.show_toast("입질! 제한 시간 안에 Spacebar를 누르세요!", seconds=1.3)
             return
         if self.fishing_state == "bite":

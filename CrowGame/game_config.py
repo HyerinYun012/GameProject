@@ -116,6 +116,8 @@ ACTION_SOUND_FILES = {  # filename and mixer volume (0–128)
     "mine": ("pickaxe_strike.wav", 55),
     "attack_swing": ("attack_swing.wav", 46),
     "attack_hit": ("attack_hit.wav", 57),
+    "fishing_cast": ("fishing_cast.wav", 51),
+    "fishing_bite": ("fishing_bite.wav", 60),
 }
 LOBBY_BACKGROUND_PATH = ASSET_DIR / "ui" / "lobby_background.png"
 LOBBY_BUTTON_PATH = ASSET_DIR / "ui" / "lobby_button.png"

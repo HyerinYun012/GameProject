@@ -1491,11 +1491,14 @@ class GameActionTests(unittest.TestCase):
 
     def test_fishing_spot_starts_bite_and_spacebar_minigame(self) -> None:
         game = prepare_fishing_game()
+        cast_sound, bite_sound = Mock(), Mock()
+        game._action_sounds = {"fishing_cast": cast_sound, "fishing_bite": bite_sound}
         game.player.direction = "down_left"
         origin = (game.player.x, game.player.y)
 
         self.assertTrue(game._interact_world())
         self.assertEqual("waiting", game.fishing_state)
+        cast_sound.play.assert_called_once_with()
         self.assertEqual(30, game.model.tool_slot.durability)
         self.assertEqual("down_left", game.player.direction)
         self.assertEqual(0.0, game.fishing_tension)
@@ -1506,10 +1509,13 @@ class GameActionTests(unittest.TestCase):
         game._update_fishing(0.01)
         self.assertEqual(origin, (game.player.x, game.player.y))
         self.assertEqual("down_left", game.player.direction)
+        bite_sound.play.assert_not_called()
 
         game.fishing_bite_timer = 0.01
         game._update_fishing(0.02)
         self.assertEqual("bite", game.fishing_state)
+        game._update_fishing(0.01)
+        bite_sound.play.assert_called_once_with()
 
         game._begin_fishing_minigame()
         self.assertEqual("minigame", game.fishing_state)
