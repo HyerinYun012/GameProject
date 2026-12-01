@@ -559,18 +559,65 @@ class GameActionTests(unittest.TestCase):
                 game._draw_enemy(enemy)
                 image.assert_not_called()
 
-    def test_corpse_expires_in_other_map_and_stays_defeated_on_return(self) -> None:
+    def test_defeated_animals_respawn_in_their_habitats_with_full_health(self) -> None:
         game = make_game()
-        wolf_map = load_map_data("wolf_map.json")
-        wolf = game._spawn_map_enemies(wolf_map)[0]
-        wolf.take_damage(wolf.max_hp)
-        game.enemies[wolf_map.name] = [wolf]
+        game.map_data = load_map_data("bear_map.json")
+        game.player.x, game.player.y = game.map_data.spawn("player_start")
+        expected = {"bear": 3, "crow": 4, "wolf": 4}
+        enemies = game._spawn_map_enemies(game.map_data, tuple(expected))
+        game.enemies[game.map_data.name] = enemies
+        for _ in range(2):
+            defeated = {}
+            for animal in expected:
+                index = next(i for i, enemy in enumerate(enemies) if enemy.animal == animal)
+                enemy = enemies[index]
+                enemy.x += 128
+                enemy.attack_cooldown = 10.0
+                enemy.receive_alert(game.player.x, game.player.y)
+                enemy.take_damage(enemy.max_hp)
+                defeated[index] = enemy
 
-        game._update_enemies(wolf.death_animation_seconds + ANIMAL_CORPSE_HOLD_SECONDS)
-        game._sync_map_enemies(wolf_map, ("wolf",))
+            game._update_enemies(ANIMAL_CORPSE_HOLD_SECONDS)
+            self.assertEqual(
+                {animal: count - 1 for animal, count in expected.items()},
+                Counter(enemy.animal for enemy in enemies if enemy.alive),
+            )
+            for index, corpse in defeated.items():
+                self.assertIs(corpse, enemies[index])
 
-        self.assertIs(wolf, game.enemies[wolf_map.name][0])
-        self.assertTrue(wolf.corpse_expired)
+            game._update_enemies(max(enemy.death_animation_seconds for enemy in defeated.values()))
+            self.assertEqual(expected, Counter(enemy.animal for enemy in enemies if enemy.alive))
+            for index, corpse in defeated.items():
+                replacement = enemies[index]
+                self.assertIsNot(corpse, replacement)
+                self.assertEqual((corpse.home_x, corpse.home_y), (replacement.x, replacement.y))
+                self.assertEqual(replacement.max_hp, replacement.hp)
+                self.assertEqual("unaware", replacement.awareness)
+                self.assertEqual(0.0, replacement.attack_cooldown)
+
+    def test_enemy_respawns_offscreen_and_stays_in_its_habitat_on_return(self) -> None:
+        game = make_game()
+        game._map_cache = {}
+        game._background_cache = {}
+        with patch("CrowGame.game.p2.load_image"):
+            game._load_map("wolf_map.json", "player_start")
+            wolf_map = game.map_data.name
+            wolf = game._current_enemies()[0]
+            wolf.x += 128
+            wolf.take_damage(wolf.max_hp)
+
+            game._load_map(FIRST_MAP, "player_start")
+            game._update_enemies(wolf.death_animation_seconds + ANIMAL_CORPSE_HOLD_SECONDS)
+            replacement = game.enemies[wolf_map][0]
+            self.assertIsNot(wolf, replacement)
+
+            game._load_map(wolf_map, "player_start")
+            self.assertIs(replacement, game._current_enemies()[0])
+            self.assertEqual((wolf.home_x, wolf.home_y), (replacement.x, replacement.y))
+            self.assertEqual(
+                {"wolf": 4, "crow": 4},
+                Counter(enemy.animal for enemy in game._current_enemies() if enemy.alive),
+            )
 
     def test_crow_dying_mid_dive_starts_lower_and_lands_at_the_same_height(self) -> None:
         game = make_game()

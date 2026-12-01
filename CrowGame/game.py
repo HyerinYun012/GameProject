@@ -1572,15 +1572,11 @@ class Game:
                     self.show_toast("창이 착탄 충격으로 파괴되었습니다", error=True)
 
     def _update_enemies(self, dt: float) -> None:
-        for map_name, offscreen_enemies in self.enemies.items():
-            if map_name != self.map_data.name:
-                for enemy in offscreen_enemies:
-                    if not enemy.alive:
-                        enemy.advance_death(dt)
-
         enemies = self._current_enemies()
         alerts: list[EnemyAI] = []
         for enemy in enemies:
+            if not enemy.alive:
+                continue
             damage = enemy.update(
                 dt,
                 self.map_data,
@@ -1615,6 +1611,18 @@ class Game:
                 if math.hypot(target.x - source.x, target.y - source.y) > alert_distance:
                     continue
                 target.receive_alert(source.last_seen_x, source.last_seen_y)
+
+        self._update_enemy_respawns(dt)
+
+    def _update_enemy_respawns(self, dt: float) -> None:
+        """Restore each defeated animal's habitat, even in maps the player left."""
+        for enemies in self.enemies.values():
+            for index, enemy in enumerate(enemies):
+                if enemy.alive:
+                    continue
+                enemy.advance_death(dt)
+                if enemy.corpse_expired:
+                    enemies[index] = EnemyAI.create(enemy.animal, enemy.home_x, enemy.home_y)
 
     def _dynamic_collisions(self) -> tuple[WorldRect, ...]:
         return tuple(
@@ -1922,8 +1930,6 @@ class Game:
         return image
 
     def _draw_enemy(self, enemy: EnemyAI) -> None:
-        # Keep the defeated entry for map synchronization, but remove the corpse
-        # from the scene when its last pose has been held long enough.
         if enemy.corpse_expired:
             return
         size = enemy.display_size * self.camera_zoom
