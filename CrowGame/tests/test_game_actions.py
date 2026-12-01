@@ -5,7 +5,7 @@ import math
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -45,6 +45,7 @@ from CrowGame.main import (  # noqa: E402
     LOBBY_BACKGROUND_PATH,
     LOBBY_BUTTON_PATH,
     LOBBY_FADE_SECONDS,
+    LOBBY_MUSIC_PATH,
     MAX_HP,
     MAX_SP,
     NIGHT_SP_RECOVERY_MULTIPLIER,
@@ -1624,6 +1625,31 @@ class GameActionTests(unittest.TestCase):
         self.assertTrue(game.lobby_active)
         self.assertEqual(LOBBY_FADE_SECONDS, game.world_fade_remaining)
         self.assertTrue(game.running)
+
+    def test_intro_music_continues_into_lobby_and_stops_when_game_starts(self) -> None:
+        self.assertTrue(LOBBY_MUSIC_PATH.is_file())
+        game = make_game()
+        music = Mock()
+        game._lobby_music = music
+        game._player_sprite_sheet = None
+        game._map_cache = {FIRST_MAP: game.map_data}
+        game._background_cache = {}
+        game.ui = SimpleNamespace(model=game.model)
+
+        game._start_cutscene(INTRO_CUTSCENE_PATHS, "intro")
+        game._update_cutscene(game._cutscene_scene_seconds() * len(INTRO_CUTSCENE_PATHS))
+        music.repeat_play.assert_called_once_with()
+        music.stop.assert_not_called()
+
+        start = game.LOBBY_START_BUTTON
+        game._activate_lobby_button(start.cx, start.cy)
+        game._update_lobby(LOBBY_FADE_SECONDS)
+        music.stop.assert_called_once_with()
+
+        game._start_cutscene(CONFLICT_ENDING_CUTSCENE_PATHS, "ending")
+        music.repeat_play.assert_called_once_with()
+        game._return_to_lobby()
+        self.assertEqual(2, music.repeat_play.call_count)
 
     def test_lobby_assets_and_start_quit_transitions(self) -> None:
         self.assertEqual("The Last Wile Human", GAME_TITLE)

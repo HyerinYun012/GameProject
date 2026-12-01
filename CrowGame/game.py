@@ -135,6 +135,9 @@ except ImportError:  # pragma: no cover - exercised by the normal command file.
 
 
 class Game:
+    _lobby_music: p2.Music | None = None
+    _lobby_music_state = "stopped"
+
     DIALOG_PANEL = Rect(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2, 430, 174)
     _DIALOG_LEFT_BUTTON = Rect(WINDOW_WIDTH / 2 - 100, WINDOW_HEIGHT / 2 - 32, 168, 48)
     _DIALOG_RIGHT_BUTTON = Rect(WINDOW_WIDTH / 2 + 100, WINDOW_HEIGHT / 2 - 32, 180, 48)
@@ -170,6 +173,12 @@ class Game:
             for torch_held, path in NIGHT_MASK_PATHS.items()
         }
         self._reset_game_state()
+        if pico_core.audio_on:
+            try:
+                self._lobby_music = p2.load_music(str(LOBBY_MUSIC_PATH))
+            except OSError:
+                # Pico2D reports the load failure. The game can run without music.
+                pass
         self._start_cutscene(INTRO_CUTSCENE_PATHS, "intro")
 
     def _reset_game_state(self) -> None:
@@ -233,6 +242,7 @@ class Game:
         self._load_map(FIRST_MAP, "player_start")
 
     def restart_game(self) -> None:
+        self._set_lobby_music("stopped")
         self._reset_game_state()
         self.world_fade_remaining = LOBBY_FADE_SECONDS
 
@@ -254,6 +264,20 @@ class Game:
             image = p2.load_image(str(path))
             self._cutscene_image_cache[path] = image
         return image
+
+    def _set_lobby_music(self, state: str) -> None:
+        music = self._lobby_music
+        if music is None or self._lobby_music_state == state:
+            return
+        if state == "stopped":
+            music.stop()
+        elif state == "paused":
+            music.pause()
+        elif self._lobby_music_state == "paused":
+            music.resume()
+        else:
+            music.repeat_play()
+        self._lobby_music_state = state
 
     def _start_cutscene(self, sequence: tuple[Path, ...], kind: str) -> None:
         if not sequence:
@@ -278,6 +302,7 @@ class Game:
         if hasattr(self, "_cutscene_image_cache"):
             for path in sequence:
                 self._cutscene_image(path)
+        self._set_lobby_music("playing" if kind == "intro" else "stopped")
 
     def _return_to_lobby(self) -> None:
         self.cutscene_sequence = ()
@@ -293,6 +318,7 @@ class Game:
         self.world_fade_remaining = LOBBY_FADE_SECONDS
         self.pressed.clear()
         self.drag = None
+        self._set_lobby_music("playing")
 
     def _activate_lobby_button(self, x: float, y: float) -> bool:
         if not self.lobby_active or self.lobby_transition:
@@ -336,6 +362,7 @@ class Game:
             return
         if self.lobby_transition == "quit":
             # The loop draws one last fully black lobby frame before closing.
+            self._set_lobby_music("stopped")
             self.running = False
             return
         self.restart_game()
@@ -377,6 +404,8 @@ class Game:
                 self._return_to_lobby()
             elif self.CUTSCENE_PAUSE_BUTTON.contains(x, y):
                 self.cutscene_paused = not self.cutscene_paused
+                if self.cutscene_kind == "intro":
+                    self._set_lobby_music("paused" if self.cutscene_paused else "playing")
             elif self.CUTSCENE_FAST_FORWARD_BUTTON.contains(x, y):
                 self.cutscene_fast_forward = not self.cutscene_fast_forward
             else:
@@ -490,6 +519,7 @@ class Game:
     def handle_events(self) -> None:
         for event in p2.get_events():
             if event.type == p2.SDL_QUIT:
+                self._set_lobby_music("stopped")
                 self.running = False
                 return
             elif event.type == p2.SDL_KEYDOWN and event.key == p2.SDLK_ESCAPE:
@@ -2807,6 +2837,7 @@ class Game:
 
 def main() -> None:
     p2.open_canvas(WINDOW_WIDTH, WINDOW_HEIGHT)
+    game = None
     try:
         game = Game()
         previous = p2.get_time()
@@ -2821,6 +2852,9 @@ def main() -> None:
             game.draw()
             p2.delay(0.001)
     finally:
+        if game is not None:
+            game._set_lobby_music("stopped")
+            game._lobby_music = None
         p2.close_canvas()
 
 

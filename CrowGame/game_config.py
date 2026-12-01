@@ -105,6 +105,7 @@ PLACED_UTILITY_WORLD_SIZES = {
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 ASSET_DIR = PACKAGE_DIR / "assets"
+LOBBY_MUSIC_PATH = PACKAGE_DIR / "Where_the_Light_Remains.mp3"
 LOBBY_BACKGROUND_PATH = ASSET_DIR / "ui" / "lobby_background.png"
 LOBBY_BUTTON_PATH = ASSET_DIR / "ui" / "lobby_button.png"
 CUTSCENE_DIR = PACKAGE_DIR.parent / "ENDING"
