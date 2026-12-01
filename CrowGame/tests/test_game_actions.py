@@ -89,6 +89,11 @@ class FixedTargetUI:
 
 def make_game() -> Game:
     game = Game.__new__(Game)
+    game._lobby_music = None
+    game._lobby_music_state = "stopped"
+    game._gameplay_ambience = ()
+    game._gameplay_ambience_channels = ()
+    game._gameplay_ambience_state = "stopped"
     game.model = InventoryModel()
     game.player = Player(sprite_sheet=None)
     game.inventory_open = True
@@ -1668,6 +1673,39 @@ class GameActionTests(unittest.TestCase):
                 self.assertEqual(44_100, ambience.getframerate())
                 frame_counts.add(ambience.getnframes())
         self.assertEqual(1, len(frame_counts))
+
+    def test_gameplay_ambience_loops_and_follows_pause_and_lobby(self) -> None:
+        game = make_game()
+        game._gameplay_ambience = (
+            SimpleNamespace(wav="wind"),
+            SimpleNamespace(wav="birds"),
+        )
+
+        with (
+            patch(
+                "CrowGame.game.pico_core.Mix_PlayChannel",
+                side_effect=(3, 4),
+            ) as play_channel,
+            patch("CrowGame.game.pico_core.Mix_Pause") as pause_channel,
+            patch("CrowGame.game.pico_core.Mix_Resume") as resume_channel,
+            patch("CrowGame.game.pico_core.Mix_HaltChannel") as halt_channel,
+        ):
+            game._set_gameplay_ambience("playing")
+            self.assertEqual(
+                [((-1, "wind", -1),), ((-1, "birds", -1),)],
+                [call_args for call_args in play_channel.call_args_list],
+            )
+            self.assertEqual((3, 4), game._gameplay_ambience_channels)
+
+            game._toggle_game_pause()
+            self.assertEqual([((3,),), ((4,),)], pause_channel.call_args_list)
+
+            game._toggle_game_pause()
+            self.assertEqual([((3,),), ((4,),)], resume_channel.call_args_list)
+
+            game._return_to_lobby()
+            self.assertEqual([((3,),), ((4,),)], halt_channel.call_args_list)
+            self.assertEqual((), game._gameplay_ambience_channels)
 
     def test_lobby_assets_and_start_quit_transitions(self) -> None:
         self.assertEqual("The Last Wile Human", GAME_TITLE)

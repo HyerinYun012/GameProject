@@ -137,6 +137,9 @@ except ImportError:  # pragma: no cover - exercised by the normal command file.
 class Game:
     _lobby_music: p2.Music | None = None
     _lobby_music_state = "stopped"
+    _gameplay_ambience: tuple[p2.Wav, ...] = ()
+    _gameplay_ambience_channels: tuple[int, ...] = ()
+    _gameplay_ambience_state = "stopped"
 
     DIALOG_PANEL = Rect(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2, 430, 174)
     _DIALOG_LEFT_BUTTON = Rect(WINDOW_WIDTH / 2 - 100, WINDOW_HEIGHT / 2 - 32, 168, 48)
@@ -179,6 +182,18 @@ class Game:
             except OSError:
                 # Pico2D reports the load failure. The game can run without music.
                 pass
+            ambience = []
+            for path, volume in GAMEPLAY_AMBIENCE_TRACKS:
+                try:
+                    sound = p2.load_wav(str(path))
+                    sound.set_volume(volume)
+                    ambience.append(sound)
+                except OSError:
+                    # Keep any successfully loaded layer instead of disabling audio.
+                    pass
+            self._gameplay_ambience = tuple(ambience)
+            self._gameplay_ambience_channels = ()
+            self._gameplay_ambience_state = "stopped"
         self._start_cutscene(INTRO_CUTSCENE_PATHS, "intro")
 
     def _reset_game_state(self) -> None:
@@ -245,6 +260,7 @@ class Game:
         self._set_lobby_music("stopped")
         self._reset_game_state()
         self.world_fade_remaining = LOBBY_FADE_SECONDS
+        self._set_gameplay_ambience("playing")
 
     @property
     def sleeping(self) -> bool:
@@ -279,6 +295,29 @@ class Game:
             music.repeat_play()
         self._lobby_music_state = state
 
+    def _set_gameplay_ambience(self, state: str) -> None:
+        sounds = self._gameplay_ambience
+        if not sounds or self._gameplay_ambience_state == state:
+            return
+        channels = self._gameplay_ambience_channels
+        if state == "stopped":
+            for channel in channels:
+                pico_core.Mix_HaltChannel(channel)
+            self._gameplay_ambience_channels = ()
+        elif state == "paused":
+            for channel in channels:
+                pico_core.Mix_Pause(channel)
+        elif self._gameplay_ambience_state == "paused":
+            for channel in channels:
+                pico_core.Mix_Resume(channel)
+        else:
+            self._gameplay_ambience_channels = tuple(
+                channel
+                for sound in sounds
+                if (channel := pico_core.Mix_PlayChannel(-1, sound.wav, -1)) >= 0
+            )
+        self._gameplay_ambience_state = state
+
     def _start_cutscene(self, sequence: tuple[Path, ...], kind: str) -> None:
         if not sequence:
             return
@@ -302,6 +341,7 @@ class Game:
         if hasattr(self, "_cutscene_image_cache"):
             for path in sequence:
                 self._cutscene_image(path)
+        self._set_gameplay_ambience("stopped")
         self._set_lobby_music("playing" if kind == "intro" else "stopped")
 
     def _return_to_lobby(self) -> None:
@@ -318,6 +358,7 @@ class Game:
         self.world_fade_remaining = LOBBY_FADE_SECONDS
         self.pressed.clear()
         self.drag = None
+        self._set_gameplay_ambience("stopped")
         self._set_lobby_music("playing")
 
     def _activate_lobby_button(self, x: float, y: float) -> bool:
@@ -413,6 +454,7 @@ class Game:
 
     def _toggle_game_pause(self) -> None:
         self.game_paused = not self.game_paused
+        self._set_gameplay_ambience("paused" if self.game_paused else "playing")
         if self.game_paused:
             self.pressed.clear()
             self.drag = None
@@ -428,7 +470,7 @@ class Game:
             if self.PAUSE_QUIT_BUTTON.contains(x, y):
                 self._return_to_lobby()
             elif self.PAUSE_RESUME_BUTTON.contains(x, y):
-                self.game_paused = False
+                self._toggle_game_pause()
 
     def _enter_game_over(self) -> None:
         if getattr(self, "game_over", False):
@@ -520,6 +562,7 @@ class Game:
         for event in p2.get_events():
             if event.type == p2.SDL_QUIT:
                 self._set_lobby_music("stopped")
+                self._set_gameplay_ambience("stopped")
                 self.running = False
                 return
             elif event.type == p2.SDL_KEYDOWN and event.key == p2.SDLK_ESCAPE:
@@ -2854,7 +2897,9 @@ def main() -> None:
     finally:
         if game is not None:
             game._set_lobby_music("stopped")
+            game._set_gameplay_ambience("stopped")
             game._lobby_music = None
+            game._gameplay_ambience = ()
         p2.close_canvas()
 
 
