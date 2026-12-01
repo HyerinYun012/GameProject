@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import math
 import unittest
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -41,6 +42,7 @@ from CrowGame.main import (  # noqa: E402
     FISHING_TENSION_RISE_PER_SECOND,
     GAME_START_MINUTES,
     GAME_TITLE,
+    GAMEPLAY_AMBIENCE_TRACKS,
     INTRO_CUTSCENE_PATHS,
     LOBBY_BACKGROUND_PATH,
     LOBBY_BUTTON_PATH,
@@ -1650,6 +1652,22 @@ class GameActionTests(unittest.TestCase):
         music.repeat_play.assert_called_once_with()
         game._return_to_lobby()
         self.assertEqual(2, music.repeat_play.call_count)
+
+    def test_gameplay_ambience_assets_are_loop_ready(self) -> None:
+        self.assertEqual(
+            ["gentle_forest_wind.wav", "soft_forest_birds.wav"],
+            [path.name for path, _volume in GAMEPLAY_AMBIENCE_TRACKS],
+        )
+        frame_counts = set()
+        for path, volume in GAMEPLAY_AMBIENCE_TRACKS:
+            self.assertTrue(path.is_file(), path)
+            self.assertGreater(volume, 0)
+            with wave.open(str(path), "rb") as ambience:
+                self.assertEqual(2, ambience.getnchannels())
+                self.assertEqual(2, ambience.getsampwidth())
+                self.assertEqual(44_100, ambience.getframerate())
+                frame_counts.add(ambience.getnframes())
+        self.assertEqual(1, len(frame_counts))
 
     def test_lobby_assets_and_start_quit_transitions(self) -> None:
         self.assertEqual("The Last Wile Human", GAME_TITLE)
