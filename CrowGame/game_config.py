@@ -110,6 +110,13 @@ GAMEPLAY_AMBIENCE_TRACKS = (
     (PACKAGE_DIR / "gentle_forest_wind.wav", 44),
     (PACKAGE_DIR / "soft_forest_birds.wav", 32),
 )
+ACTION_SOUND_DIR = ASSET_DIR / "audio" / "actions"
+ACTION_SOUND_FILES = {  # filename and mixer volume (0–128)
+    "axe": ("axe_chop.wav", 58),
+    "mine": ("pickaxe_strike.wav", 55),
+    "attack_swing": ("attack_swing.wav", 46),
+    "attack_hit": ("attack_hit.wav", 57),
+}
 LOBBY_BACKGROUND_PATH = ASSET_DIR / "ui" / "lobby_background.png"
 LOBBY_BUTTON_PATH = ASSET_DIR / "ui" / "lobby_button.png"
 CUTSCENE_DIR = PACKAGE_DIR.parent / "ENDING"

@@ -871,31 +871,39 @@ class GameActionTests(unittest.TestCase):
 
     def test_tree_requires_equipped_axe_and_disappears_after_three_hits(self) -> None:
         game = make_game()
+        chop_sound = Mock()
+        game._action_sounds = {"axe": chop_sound}
         tree = place_near_entity(game, "crow_map.json", "tree")
         game._harvest_resource(tree)
         self.assertEqual(3, tree.hp)
         self.assertTrue(tree.visible)
+        chop_sound.play.assert_not_called()
 
         game.model.tool_slot = ItemStack("wooden_axe")
         game._harvest_resource(tree)
         self.assertEqual(20, game.model.tool_slot.durability)
         for _ in range(2):
             game._harvest_resource(tree)
+        self.assertEqual(3, chop_sound.play.call_count)
         self.assertFalse(tree.visible)
         self.assertEqual("wood", game.model.slots[0].item_id)
         self.assertEqual(2, game.model.slots[0].count)
 
     def test_rock_requires_pickaxe_not_axe(self) -> None:
         game = make_game()
+        strike_sound = Mock()
+        game._action_sounds = {"mine": strike_sound}
         rock = place_near_entity(game, "wolf_map.json", "rock")
         game.model.tool_slot = ItemStack("stone_axe")
         game._harvest_resource(rock)
         self.assertEqual(3, rock.hp)
+        strike_sound.play.assert_not_called()
         game.model.tool_slot = ItemStack("wooden_pickaxe")
         game._harvest_resource(rock)
         self.assertEqual(20, game.model.tool_slot.durability)
         for _ in range(2):
             game._harvest_resource(rock)
+        self.assertEqual(3, strike_sound.play.call_count)
         self.assertFalse(rock.visible)
         self.assertEqual("stone", game.model.slots[0].item_id)
 
@@ -942,6 +950,8 @@ class GameActionTests(unittest.TestCase):
 
     def test_thrown_spear_flies_into_ai_and_causes_hurt(self) -> None:
         game = make_game()
+        swing_sound, hit_sound = Mock(), Mock()
+        game._action_sounds = {"attack_swing": swing_sound, "attack_hit": hit_sound}
         game.species_affinity["wolf"] = 60
         game.player.x = 300.0
         game.player.y = 300.0
@@ -957,11 +967,15 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual("attack", game.player.state)
         self.assertEqual(1, len(game.projectiles[FIRST_MAP]))
 
+        game._update_projectiles(0.05)
+        swing_sound.play.assert_not_called()
         for _ in range(12):
             game._update_projectiles(0.05)
             if not game.projectiles[FIRST_MAP]:
                 break
 
+        swing_sound.play.assert_called_once_with()
+        hit_sound.play.assert_called_once_with()
         self.assertEqual(55, enemy.hp)
         self.assertEqual("hurt", enemy.state)
         self.assertEqual([], game.projectiles[FIRST_MAP])
@@ -1424,11 +1438,15 @@ class GameActionTests(unittest.TestCase):
 
     def test_sword_durability_does_not_drop_when_attack_misses(self) -> None:
         game = make_game()
+        swing_sound, hit_sound = Mock(), Mock()
+        game._action_sounds = {"attack_swing": swing_sound, "attack_hit": hit_sound}
         game.model.tool_slot = ItemStack("wooden_sword")
 
         game._use_primary_attack()
 
         self.assertEqual(40, game.model.tool_slot.durability)
+        swing_sound.play.assert_called_once_with()
+        hit_sound.play.assert_not_called()
 
     def test_spear_breaks_after_landing_at_zero_durability(self) -> None:
         game = make_game()

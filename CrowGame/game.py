@@ -140,6 +140,7 @@ class Game:
     _gameplay_ambience: tuple[p2.Wav, ...] = ()
     _gameplay_ambience_channels: tuple[int, ...] = ()
     _gameplay_ambience_state = "stopped"
+    _action_sounds: dict[str, p2.Wav] | None = None
 
     DIALOG_PANEL = Rect(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2, 430, 174)
     _DIALOG_LEFT_BUTTON = Rect(WINDOW_WIDTH / 2 - 100, WINDOW_HEIGHT / 2 - 32, 168, 48)
@@ -194,6 +195,15 @@ class Game:
             self._gameplay_ambience = tuple(ambience)
             self._gameplay_ambience_channels = ()
             self._gameplay_ambience_state = "stopped"
+            self._action_sounds = {}
+            for cue, (filename, volume) in ACTION_SOUND_FILES.items():
+                try:
+                    sound = p2.load_wav(str(ACTION_SOUND_DIR / filename))
+                except OSError:
+                    # A missing effect should not block gameplay or the other sounds.
+                    continue
+                sound.set_volume(volume)
+                self._action_sounds[cue] = sound
         self._start_cutscene(INTRO_CUTSCENE_PATHS, "intro")
 
     def _reset_game_state(self) -> None:
@@ -317,6 +327,12 @@ class Game:
                 if (channel := pico_core.Mix_PlayChannel(-1, sound.wav, -1)) >= 0
             )
         self._gameplay_ambience_state = state
+
+    def _play_action_sound(self, cue: str) -> None:
+        if self._action_sounds is not None:
+            sound = self._action_sounds.get(cue)
+            if sound is not None:
+                sound.play()
 
     def _start_cutscene(self, sequence: tuple[Path, ...], kind: str) -> None:
         if not sequence:
@@ -510,6 +526,7 @@ class Game:
         damage = enemy.take_damage(amount)
         if damage <= 0:
             return damage, self.species_affinity[enemy.animal]
+        self._play_action_sound("attack_hit")
         affinity = self._adjust_species_affinity(enemy.animal, -AFFINITY_LOSS_PER_HIT)
         if enemy.alive and affinity < AFFINITY_NEAR_FRIENDLY:
             enemy.provoked_timer = AI_PROVOKED_SECONDS
@@ -674,6 +691,7 @@ class Game:
         if tool is None:
             if not self.player.start_action("attack"):
                 return
+            self._play_action_sound("attack_swing")
             enemy = self._nearest_melee_enemy(UNARMED_RANGE_TILES)
             if enemy is None:
                 self.show_toast("맨손 공격")
@@ -701,6 +719,7 @@ class Game:
             self.show_toast("낚시 스팟 가까이에서 E 키를 누르세요", error=True)
             return
         if tool.action and self.player.start_action(tool.action):
+            self._play_action_sound("attack_swing")
             labels = {"attack": "공격", "axe": "도끼질", "mine": "채광", "fish": "낚시"}
             if tool.action == "attack" and tool.item_id in MELEE_DAMAGE:
                 enemy = self._nearest_melee_enemy(
@@ -1335,6 +1354,7 @@ class Game:
         broken_label = ""
         remaining_durability: int | None = None
         if required_action:
+            self._play_action_sound(required_action)
             tool_broke, remaining_durability, broken_label = (
                 self._wear_equipped_item(SlotRef.tool(), 4)
             )
@@ -1392,6 +1412,7 @@ class Game:
                 return
             if not self.player.start_action(required_action):
                 return
+            self._play_action_sound(required_action)
 
         reward = int(entity.definition.properties.get("reward", 0))
         if event_type == "generator_switch":
@@ -1469,9 +1490,12 @@ class Game:
     def _update_projectiles(self, dt: float) -> None:
         projectiles = self._current_projectiles()
         for projectile in tuple(projectiles):
+            awaiting_release = projectile.elapsed < 0.0
             previous, current = projectile.advance(dt)
-            if projectile.elapsed < 0:
+            if projectile.elapsed < 0.0:
                 continue
+            if awaiting_release:
+                self._play_action_sound("attack_swing")
             hit_enemy: EnemyAI | None = None
             if projectile.item_id in PROJECTILE_DAMAGE:
                 for enemy in self._current_enemies():
@@ -2900,6 +2924,7 @@ def main() -> None:
             game._set_gameplay_ambience("stopped")
             game._lobby_music = None
             game._gameplay_ambience = ()
+            game._action_sounds = None
         p2.close_canvas()
 
 
