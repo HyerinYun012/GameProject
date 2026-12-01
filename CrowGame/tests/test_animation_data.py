@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -15,6 +17,8 @@ from CrowGame.main import (  # noqa: E402
     ACTION_BODY_FRAMES,
     ACTION_STATES,
     ATTACK_FRAMES,
+    ANIMAL_ANIMATIONS,
+    ANIMAL_ASSET_ROOT,
     CUSTOM_SIDE_BODY_FRAMES,
     CUSTOM_SIDE_TOOL_PATHS,
     DEATH_FRAMES,
@@ -35,6 +39,32 @@ from CrowGame.main import (  # noqa: E402
 
 
 class AnimationDataTests(unittest.TestCase):
+    def test_animal_sprite_metadata_and_sheet_layout_match_the_renderer(self) -> None:
+        for animal, runtime in ANIMAL_ANIMATIONS.items():
+            directory = ANIMAL_ASSET_ROOT / animal.capitalize()
+            manifest = json.loads((directory / f"{animal}.sprite.json").read_text(encoding="utf-8"))
+            self.assertEqual([256, 256], manifest["cell_size"])
+            self.assertEqual(["S", "SE", "E", "NE", "N", "NW", "W", "SW"], manifest["directions"])
+            sheets = manifest["animations"]
+            if animal == "crow":
+                # The renderer uses the flight sheet for the one-shot dive.
+                self.assertEqual((*runtime["walk"][:2], False), runtime["attack"])
+                self.assertEqual(set(runtime) - {"attack"}, set(sheets))
+            else:
+                self.assertEqual(set(runtime), set(sheets))
+
+            for state, entry in sheets.items():
+                with self.subTest(animal=animal, state=state):
+                    self.assertEqual(runtime[state], (entry["frames"], entry["fps"], entry["loop"]))
+                    self.assertEqual(f"{animal}_{state}.png", entry["file"])
+                    with (directory / entry["file"]).open("rb") as sprite:
+                        header = sprite.read(26)
+                    self.assertEqual(b"\x89PNG\r\n\x1a\n", header[:8])
+                    self.assertEqual(
+                        (entry["frames"] * 256, 8 * 256, 8, 6),
+                        struct.unpack(">IIBB", header[16:26]),
+                    )
+
     def test_stone_axe_has_a_dedicated_held_pixel_asset(self) -> None:
         self.assertEqual({"stone_axe"}, set(HELD_TOOL_ICON_PATHS))
         self.assertTrue(HELD_TOOL_ICON_PATHS["stone_axe"].exists())
