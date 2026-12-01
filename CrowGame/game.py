@@ -1773,57 +1773,24 @@ class Game:
     ) -> list[EnemyAI]:
         if kinds is None:
             kinds = MAP_NATIVE_AI_KINDS.get(map_data.name, ())
-        if not kinds:
-            return []
-        anchor_x, anchor_y = map_data.spawn("player_start")
-        result: list[EnemyAI] = []
-        search_radii = (450.0, 600.0, 800.0, 1000.0)
-        search_angles = (60.0, 90.0, 120.0, 30.0, 150.0, 0.0, 180.0)
-        for index, animal in enumerate(kinds):
-            spawn_x, spawn_y = anchor_x, anchor_y
-            found = False
-            for radius in search_radii:
-                for angle_degrees in search_angles[index:] + search_angles[:index]:
-                    angle = math.radians(angle_degrees)
-                    candidate_x = anchor_x + math.cos(angle) * radius
-                    candidate_y = anchor_y + math.sin(angle) * radius
-                    if not (
-                        50.0 <= candidate_x <= map_data.width - 50.0
-                        and 50.0 <= candidate_y <= map_data.height - 50.0
-                    ):
-                        continue
-                    if map_data._blocked(candidate_x, candidate_y):
-                        continue
-                    spawn_x, spawn_y = candidate_x, candidate_y
-                    found = True
-                    break
-                if found:
-                    break
-            result.append(EnemyAI.create(animal, spawn_x, spawn_y))
-        return result
+        habitats = MAP_ANIMAL_HABITATS.get(map_data.name, {})
+        return [
+            EnemyAI.create(animal, x, y)
+            for animal in kinds
+            for x, y in habitats[animal]
+        ]
 
     def _sync_map_enemies(
         self, map_data: MapData, desired_species: tuple[str, ...]
     ) -> None:
-        existing = self.enemies.setdefault(map_data.name, [])
-        spawned = self._spawn_map_enemies(map_data, desired_species)
-        synchronized: list[EnemyAI] = []
-        used: set[int] = set()
-        for template in spawned:
-            match_index = next(
-                (
-                    index
-                    for index, enemy in enumerate(existing)
-                    if index not in used and enemy.animal == template.animal
-                ),
-                None,
-            )
-            if match_index is None:
-                synchronized.append(template)
-            else:
-                used.add(match_index)
-                synchronized.append(existing[match_index])
-        self.enemies[map_data.name] = synchronized
+        existing_by_habitat = {
+            (enemy.animal, enemy.home_x, enemy.home_y): enemy
+            for enemy in self.enemies.get(map_data.name, ())
+        }
+        self.enemies[map_data.name] = [
+            existing_by_habitat.get((enemy.animal, enemy.home_x, enemy.home_y), enemy)
+            for enemy in self._spawn_map_enemies(map_data, desired_species)
+        ]
 
     def _update_camera(self) -> None:
         viewport_width = WINDOW_WIDTH / self.camera_zoom

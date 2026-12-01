@@ -273,6 +273,26 @@ MAP_NATIVE_AI_KINDS: dict[str, tuple[str, ...]] = {
     "bear_map.json": ("bear",),
 }
 MAP_AI_KINDS = MAP_NATIVE_AI_KINDS
+# Each center is one animal's habitat, in world units from the map's bottom-left.
+MAP_ANIMAL_HABITATS: dict[str, dict[str, tuple[tuple[float, float], ...]]] = {
+    "crow_map.json": {
+        "crow": ((3540, 850), (7080, 3650), (2200, 8400), (7760, 12800)),
+    },
+    "wolf_map.json": {
+        "wolf": ((8000, 1080), (2700, 4100), (8100, 8650), (2900, 12900)),
+        "crow": ((6820, 2950), (4150, 5600), (3720, 8470), (7520, 13200)),
+    },
+    "bear_map.json": {
+        "bear": ((5210, 1560), (7510, 6200), (6600, 9310)),
+        "crow": ((2950, 2250), (8060, 3030), (2370, 7270), (8730, 9760)),
+        "wolf": ((8000, 1400), (3470, 4850), (2430, 8690), (9200, 7970)),
+    },
+}
+ANIMAL_PATROL_RADII = {
+    "crow": (190.0, 125.0),
+    "wolf": (105.0, 105.0),
+    "bear": (80.0, 80.0),
+}
 MAP_SPECIES = {
     "crow_map.json": "crow",
     "wolf_map.json": "wolf",

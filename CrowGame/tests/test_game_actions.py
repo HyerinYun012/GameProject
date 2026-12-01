@@ -4,6 +4,7 @@ import sys
 import math
 import unittest
 import wave
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -25,6 +26,7 @@ from CrowGame.main import (  # noqa: E402
     AI_SENSES,
     ANIMAL_ANIMATIONS,
     ANIMAL_CORPSE_HOLD_SECONDS,
+    ANIMAL_PATROL_RADII,
     ANIMAL_STATS,
     CONFLICT_ENDING_CUTSCENE_PATHS,
     CROW_DEATH_IMPACT_FRAME,
@@ -76,7 +78,7 @@ from CrowGame.main import (  # noqa: E402
     night_darkness_progress,
     stamina_recovery_multiplier,
 )
-from CrowGame.map_system import FIRST_MAP, load_map_data  # noqa: E402
+from CrowGame.map_system import FIRST_MAP, WorldRect, load_map_data  # noqa: E402
 
 
 class FixedTargetUI:
@@ -560,7 +562,7 @@ class GameActionTests(unittest.TestCase):
     def test_corpse_expires_in_other_map_and_stays_defeated_on_return(self) -> None:
         game = make_game()
         wolf_map = load_map_data("wolf_map.json")
-        wolf = EnemyAI.create("wolf", 500.0, 500.0)
+        wolf = game._spawn_map_enemies(wolf_map)[0]
         wolf.take_damage(wolf.max_hp)
         game.enemies[wolf_map.name] = [wolf]
 
@@ -654,6 +656,21 @@ class GameActionTests(unittest.TestCase):
         self.assertEqual(360, len(set(positions)))
         self.assertEqual({"walk"}, set(states))
         self.assertAlmostEqual(6.0, crow.flight_clock, places=5)
+
+    def test_forest_crows_patrol_inside_their_own_habitats(self) -> None:
+        crow_map = load_map_data("crow_map.json")
+        crows = Game._spawn_map_enemies(crow_map)
+        self.assertEqual(4, len(crows))
+        radius_x, radius_y = ANIMAL_PATROL_RADII["crow"]
+        for crow in crows:
+            with self.subTest(home=(crow.home_x, crow.home_y)):
+                positions = set()
+                for _ in range(320):
+                    crow.update(0.05, crow_map, affinity=0)
+                    positions.add((crow.x, crow.y))
+                    self.assertLessEqual(abs(crow.x - crow.home_x), radius_x)
+                    self.assertLessEqual(abs(crow.y - crow.home_y), radius_y)
+                self.assertGreater(len(positions), 100)
 
     def test_flying_crow_does_not_get_stuck_on_ground_collisions(self) -> None:
         blocked_map = SimpleNamespace(
@@ -1180,20 +1197,51 @@ class GameActionTests(unittest.TestCase):
                     ("bear",), desired_map_species("bear_map.json", affinity)
                 )
 
+    def test_map_populations_share_species_counts_and_have_clear_habitats(self) -> None:
+        cases = (
+            ("crow_map.json", {"crow": 4}, {"crow": 4}),
+            ("wolf_map.json", {"wolf": 4, "crow": 4}, {"wolf": 4}),
+            ("bear_map.json", {"bear": 3, "crow": 4, "wolf": 4}, {"bear": 3}),
+        )
+        for map_name, with_followers, native_only in cases:
+            map_data = load_map_data(map_name)
+            for affinity, expected in ((79, with_followers), (80, native_only)):
+                with self.subTest(map_name=map_name, affinity=affinity):
+                    species = desired_map_species(map_name, {"crow": affinity, "wolf": affinity})
+                    enemies = Game._spawn_map_enemies(map_data, species)
+                    self.assertEqual(Counter(expected), Counter(enemy.animal for enemy in enemies))
+                    habitats: list[WorldRect] = []
+                    for enemy in enemies:
+                        x, y = enemy.home_x, enemy.home_y
+                        radius_x, radius_y = ANIMAL_PATROL_RADII[enemy.animal]
+                        area = WorldRect(x - radius_x, y - radius_y, 2 * radius_x, 2 * radius_y)
+                        self.assertGreater(area.left, 0)
+                        self.assertGreater(area.bottom, 0)
+                        self.assertLess(area.right, map_data.width)
+                        self.assertLess(area.top, map_data.height)
+                        self.assertFalse(map_data._blocked(x, y))
+                        self.assertIsNone(map_data.transition_at(x, y))
+                        self.assertFalse(any(area.intersects(other) for other in habitats))
+                        habitats.append(area)
+
     def test_map_enemy_sync_adds_and_removes_following_species(self) -> None:
         game = make_game()
         wolf_map = load_map_data("wolf_map.json")
-        native_wolf = EnemyAI.create("wolf", 500.0, 500.0)
-        following_crow = EnemyAI.create("crow", 600.0, 500.0)
-        game.enemies[wolf_map.name] = [native_wolf, following_crow]
+        population = game._spawn_map_enemies(wolf_map, ("wolf", "crow"))
+        native_wolves = [enemy for enemy in population if enemy.animal == "wolf"]
+        native_wolves[0].x += 40
+        native_wolves[0].take_damage(5)
+        game.enemies[wolf_map.name] = list(reversed(population))
 
         game._sync_map_enemies(wolf_map, ("wolf",))
-        self.assertEqual(["wolf"], [enemy.animal for enemy in game.enemies[wolf_map.name]])
-        self.assertIs(native_wolf, game.enemies[wolf_map.name][0])
+        self.assertEqual(["wolf"] * 4, [enemy.animal for enemy in game.enemies[wolf_map.name]])
+        for existing, original in zip(game.enemies[wolf_map.name], native_wolves):
+            self.assertIs(existing, original)
+        self.assertEqual(native_wolves[0].max_hp - 5, game.enemies[wolf_map.name][0].hp)
 
         game._sync_map_enemies(wolf_map, ("wolf", "crow"))
         self.assertEqual(
-            ["wolf", "crow"],
+            ["wolf"] * 4 + ["crow"] * 4,
             [enemy.animal for enemy in game.enemies[wolf_map.name]],
         )
 

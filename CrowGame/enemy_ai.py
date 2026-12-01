@@ -13,6 +13,7 @@ try:
         AI_SENSES,
         ANIMAL_ANIMATIONS,
         ANIMAL_CORPSE_HOLD_SECONDS,
+        ANIMAL_PATROL_RADII,
         ANIMAL_STATS,
         STONE_DISTRACTION_ARRIVAL_TILES,
         WORLD_TILE_SIZE,
@@ -26,6 +27,7 @@ except ImportError:  # pragma: no cover - direct script execution support.
         AI_SENSES,
         ANIMAL_ANIMATIONS,
         ANIMAL_CORPSE_HOLD_SECONDS,
+        ANIMAL_PATROL_RADII,
         ANIMAL_STATS,
         STONE_DISTRACTION_ARRIVAL_TILES,
         WORLD_TILE_SIZE,
@@ -408,16 +410,16 @@ class EnemyAI:
                 self._set_state("idle")
         else:
             self.patrol_clock += dt
+            radius_x, radius_y = ANIMAL_PATROL_RADII[self.animal]
             if self.animal == "crow":
                 # Chase a point ahead on one smooth ellipse instead of catching
                 # and stopping on a slowly drifting target every few frames.
                 patrol_angle = self.patrol_clock * 0.46 + 0.85
-                target_x = self.home_x + math.cos(patrol_angle) * 190.0
-                target_y = self.home_y + math.sin(patrol_angle) * 125.0
+                target_x = self.home_x + math.cos(patrol_angle) * radius_x
+                target_y = self.home_y + math.sin(patrol_angle) * radius_y
             else:
-                radius = 80.0 if self.animal == "bear" else 105.0
-                target_x = self.home_x + math.cos(self.patrol_clock * 0.65) * radius
-                target_y = self.home_y + math.sin(self.patrol_clock * 0.47) * radius
+                target_x = self.home_x + math.cos(self.patrol_clock * 0.65) * radius_x
+                target_y = self.home_y + math.sin(self.patrol_clock * 0.47) * radius_y
             self._move_toward(target_x, target_y, dt, map_data)
         self._advance_animation(dt)
         return 0.0
