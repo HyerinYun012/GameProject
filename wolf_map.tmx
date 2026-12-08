@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="80" height="120" tilewidth="32" tileheight="32" infinite="0" nextlayerid="20" nextobjectid="405">
  <editorsettings>
-  <export target="CrowGame/wolf_map.json" format="json"/>
+  <export target="The Last Wile Human/wolf_map.json" format="json"/>
  </editorsettings>
- <tileset firstgid="1" source="CrowGame/assets/preview_sheet.tsx"/>
- <tileset firstgid="6427" source="../../Plants.tsx"/>
- <tileset firstgid="7451" source="CrowGame/assets/tile.tsx"/>
- <tileset firstgid="7460" source="../../event.tsx"/>
+ <tileset firstgid="1" source="The Last Wile Human/assets/preview_sheet.tsx"/>
+ <tileset firstgid="6427" source="The Last Wile Human/assets/Plants.tsx"/>
+ <tileset firstgid="7451" source="The Last Wile Human/assets/tile.tsx"/>
+ <tileset firstgid="7460" source="The Last Wile Human/assets/animal_events.tsx"/>
  <layer id="1" name="ground" width="80" height="120">
   <data encoding="csv">
 3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,5474,5474,5474,5475,5476,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3567,3568,3569,3566,3566,3567,3568,3566,3566,3566,3566,3566,3567,3568,3569,
